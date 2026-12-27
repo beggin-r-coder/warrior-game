@@ -30,6 +30,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	super()
+	cloth.sub = 1.0 / 55.0
 	combat = 1.0
 	mat.set_shader_parameter("dissolve", 1.0)
 	play({clip = "Taunt", from = .2, to = 2.2, spd = 1.5, hl = 0.0, out = .14, name = "intro", iframe = [0.0, .7]})

@@ -56,6 +56,7 @@ func _ready() -> void:
 	if "nohud" in OS.get_cmdline_user_args(): hud.visible = false
 	if demo: add_child(load("res://dev/bot.gd").new())
 	if "jerk" in OS.get_cmdline_user_args(): add_child(load("res://dev/jerk.gd").new())
+	if "clothtest" in OS.get_cmdline_user_args(): add_child(load("res://dev/cloth_test.gd").new())
 	if "gait" in OS.get_cmdline_user_args(): add_child(load("res://dev/gait.gd").new())
 
 func opponents(f: Fighter) -> Array:

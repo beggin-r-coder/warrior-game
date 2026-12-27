@@ -61,7 +61,11 @@ class Rig:
                 r.resid[m]=[round(float(np.degrees(np.median(Rot.from_matrix((d['G'][:n,d['names'].index(PM[m])]@r.pxC[m]).transpose(0,2,1)@a[m][:n]).magnitude())))) for a,d,n in st]
         return r.pxC
     def world_px(r,d):
-        C=r.calib(); Rw={n:d['G'][:,d['names'].index(PM[n])]@C[n] for n in MAIN}; return Rw,d['hips']*(r.p('Hips')[1]/.945)
+        C=r.calib(); Rw={n:d['G'][:,d['names'].index(PM[n])]@C[n] for n in MAIN}
+        # this source rests its collar bones ~34 deg lower than our skeleton: centre them on the rest pose, keep the motion
+        for sd in('Left','Right'):
+            c=Rw['Spine2']; rel=c.transpose(0,2,1)@Rw[sd+'Shoulder']; m=Rot.from_matrix(rel).mean().as_matrix(); Rw[sd+'Shoulder']=c@rel@m.T
+        return Rw,d['hips']*(r.p('Hips')[1]/.945)
 @functools.lru_cache(None)
 def load_cmu(t): return bvh(f'{S}/cmuB/{t}.bvh')
 def path_px(t): return f'{S}/accad/{t}.json.gz' if t.startswith('Male') else f'{S}/style100/{t.split("_")[0]}/{t}.json.gz'
@@ -73,7 +77,20 @@ def world(r,t):
     for i,n in enumerate(r.names):
         if n in R: Rw[:,i]=R[n]
         elif r.par[i]>=0 and i>0: Rw[:,i]=Rw[:,r.par[i]]
-    return Rw,h.copy()
+    return clear_arms(r,Rw),h.copy()
+def clear_arms(r,Rw,lo=17.,soft=7.):
+    """Actors in thin suits let the arms hang against the ribs; an armoured chest is wider. Hanging upper arms keep a minimum angle."""
+    C=Rw[:,r.ni['Spine2']]
+    for sd,s in(('Left',1),('Right',-1)):
+        a=r.ni[sd+'Arm']; d=np.einsum('kji,kj->ki',C,Rw[:,a]@(r.rest[r.ni[sd+'ForeArm']]-r.rest[a])); d/=np.linalg.norm(d,axis=1,keepdims=True)
+        th=np.degrees(np.arctan2(d[:,0]*s,-d[:,1])); w=np.clip((-d[:,1]-.35)/.35,0,1); w=w*w*(3-2*w)
+        add=G1(soft*np.log1p(np.exp(np.clip((lo-th)/soft,-30,30)))*w,2,mode='nearest')
+        R=C@Rot.from_euler('z',(add*s)[:,None],degrees=True).as_matrix()@C.transpose(0,2,1)
+        for i in range(len(r.names)):
+            j=i
+            while j>0 and j!=a: j=r.par[j]
+            if j==a: Rw[:,i]=R@Rw[:,i]
+    return Rw
 def mirror(r,Rw,h):
     M=np.diag([-1,1,1.]); sw=lambda n:n.replace('Left','#').replace('Right','Left').replace('#','Right') if n[0] in'LR' and n!='Root' else n
     return (M@Rw@M)[:,[r.ni.get(sw(n),i) for i,n in enumerate(r.names)]],h*[-1,1,1]

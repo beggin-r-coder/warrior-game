@@ -14,6 +14,6 @@ weights for the enemy); copy the scripts into `WORK/work/` and put
    (calibration, foot locking, root motion), `clips.py` picks the takes, cuts loops and shapes the sword arcs.
    `persian.py WORK/dl/persian.glb WORK/work game/characters` reads the prince with his own weights and packs his 36 textures into one atlas.
 4. `build.py WORK/work OUT` rigs the enemy (`fit`, `transfer`, `physique`), keeps the prince's own rig but corrects the shoulder pivots and
-   makes neighbouring parts move together along their seams (`hero`), adds skirt bones,
+   makes neighbouring parts move together along their seams (`hero`), binds the skirt to a 14 x 5 grid of bones driven by `cloth.gd` (`skirt`),
    bakes the clips (root motion on `Root`) and writes the GLBs.
 5. `sfx.py OUT` and `tex.py OUT` synthesise the audio and the floor / wall textures.

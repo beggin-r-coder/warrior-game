@@ -22,11 +22,12 @@ along +Z and the edge along -X, then move the `Base` and `Tip` markers. Hits and
 ## Layout
 - `game/scripts/fighter.gd` animation graph, root motion, motion warping, hit detection
 - `game/scripts/inertia.gd` smooths every clip change by carrying the body's momentum over; `feet.gd` pins planted feet
-- `game/scripts/body_fx.gd` procedural layer: strafe warping, lean, flinch springs, look-at, skirt cloth
+- `game/scripts/body_fx.gd` procedural layer: strafe warping, lean, flinch springs, look-at, eye level
+- `game/scripts/cloth.gd` live cloth simulation of the skirts: 14 x 5 particle ring, stretch limits, leg collision
 - `game/scripts/prince.gd`, `raider.gd` move tables (damage, timing, cancel windows) and AI
 - `game/scripts/game.gd` waves, hit resolution, camera, slow motion, effects; `arena.gd`, `hud.gd`
 - `game/dev/` contact-sheet viewer, self-playing bot (`godot --path game -- demo`), touch test,
-  smoothness meters (`-- demo jerk`, `-- gait`), film strips (`dev/strip.tscn`)
+  smoothness meters (`-- demo jerk`, `-- gait`), cloth check (`-- demo clothtest`), close-ups (`dev/view.tscn`), film strips (`dev/strip.tscn`)
 - `tools/pipeline/` rigging and retargeting scripts
 
 Export: Project > Export > Android (arm64, preset included; point Godot at your own SDK and keystore).

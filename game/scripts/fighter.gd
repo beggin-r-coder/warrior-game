@@ -52,6 +52,8 @@ var face_to = null               # yaw goal used while an action runs
 
 var inertia: Inertia
 var feet: Feet
+var cloth: Cloth
+var leg_r := Vector3(.132, .112, .09)   # thigh, knee and shin radius for the cloth
 var yaw_v := 0.0
 var _hl := 0.0                   # transition half-life to hand to Inertia with the next frame
 var _side := 0.0                 # smoothed travel direction, relative to facing
@@ -83,6 +85,7 @@ func _ready() -> void:
 	inertia = Inertia.new(); skel.add_child(inertia); inertia.setup(skel)
 	fx = BodyFX.new(); skel.add_child(fx); fx.setup(skel)
 	feet = Feet.new(); skel.add_child(feet); feet.setup(skel)
+	cloth = Cloth.new(); skel.add_child(cloth); cloth.setup(skel, leg_r)
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = "RightHand"
 	skel.add_child(ba)
@@ -359,6 +362,7 @@ func _animate(dt: float) -> void:
 	fx.warp = clampf(angle_difference(atan2(step_v.x, step_v.y), ang), -1.2, 1.2) if act.is_empty() and sp > .3 else 0.0
 	fx.local_vel = (vel + push).rotated(Vector3.UP, -yaw)
 	fx.step = dt
+	fx.level = .9 if act.is_empty() and not dead else 0.0
 	var freq := minf(s / maxf(step_v.length(), .5), 2.3)
 	# setting off and coming to rest are switches too, smoothed by Inertia
 	var fam := 0 if side < .02 else (1 if _dir.x > 0.0 else 2)
@@ -381,7 +385,7 @@ func _animate(dt: float) -> void:
 	if _hl > 0.0:
 		inertia.request(_hl); _hl = 0.0
 	inertia.yaw = yaw; inertia.step = dt
-	feet.step = dt
+	feet.step = dt; cloth.step = dt
 	feet.enabled = grounded and not dead and (act.is_empty() or act.get("plant", true)) and position.y < .01
 	# lean into acceleration and turns
 	var acc := (vel - _pv) / maxf(dt, .001); _pv = vel

@@ -120,8 +120,11 @@ def hero(C,J,wt,part,tv):
     _,u=np.unique(C.round(6),axis=0,return_inverse=True); u=u.ravel(); q=u[tv[part[tv[:,0]]==3]]; e,n=np.unique(np.sort(np.concatenate([q[:,[0,1]],q[:,[1,2]],q[:,[2,0]]]),1),axis=0,return_counts=True)
     rim=np.isin(u,e[n==1])&(C[:,1]>.33); v=np.where(part==3)[0]; d,_=cKDTree(C[rim]).query(C[v]); t=ss(1.15-d/.075)[:,None]; h=np.zeros(wt.shape[1]); h[ix['Hips']]=1
     wt[v]=wt[v]*(1-t)+h*t
+    # baggy trousers would poke through the moving skirt: slim them a little where it covers them
+    for sd,g in(('Left',1),('Right',-1)):
+        a,b=J[ix[sd+'UpLeg']],J[ix[sd+'Leg']]; q=v[C[v,0]*g>0]; ax=a+((C[q]-a)@(b-a)/((b-a)@(b-a)))[:,None]*(b-a); C[q]+=(ax-C[q])*(.13*ss((C[q,1]-.29)/.06)*ss((np.abs(C[q,0])-.005)/.03))[:,None]
     return J,wt/wt.sum(1,keepdims=True)
-PAN={'SkirtF':0,'SkirtL':90,'SkirtB':180,'SkirtR':-90}
+COL,ROW=14,5
 def skirt(C,tv,wt,J,A,ytop,ybot,cloth=None):
     hipl=['LeftUpLeg','RightUpLeg']; c=(J[ix[hipl[0]]]+J[ix[hipl[1]]])/2
     cand=np.where((C[:,1]<ytop)&(C[:,1]>ybot)&(np.abs(C[:,0])<.2))[0]
@@ -138,21 +141,22 @@ def skirt(C,tv,wt,J,A,ytop,ybot,cloth=None):
     sk=np.clip((sk-.35)/.3,0,1); sk[(C[:,1]<ybot)]=0
     if cloth is not None: sk=cloth.astype(float)   # segmented model: no guessing
     f=np.clip((ytop-C[:,1])/.05,0,1); f=f*f*(3-2*f); sk*=f
-    ang=np.degrees(np.arctan2(C[:,0]-c[0],C[:,2]-c[2])*1.0)
-    ex=[]
-    for n,a0 in PAN.items():
-        d=np.abs((ang-a0+180)%360-180); ex.append(np.clip(1-(d-18)/54,0,1) if n in('SkirtF','SkirtB') else np.clip(1-(d-18)/54,0,1))
-    P=np.stack(ex,1); P/=np.maximum(P.sum(1,keepdims=True),1e-6)
-    ymid=(ytop+ybot)/2-.0; lo=np.clip((ymid+.03-C[:,1])/.06,0,1)[:,None]
-    W2=np.empty((len(C),8)); W2[:,0::2]=P*(1-lo); W2[:,1::2]=P*lo
-    print(' skirt verts',int((sk>.5).sum()),'of',len(cand))
-    # joint positions
-    pos=[]
-    R=.085
-    for n,a0 in PAN.items():
-        v=np.array([np.sin(np.radians(a0)),0,np.cos(np.radians(a0))]); m=(sk>.5)&(np.abs((ang-a0+180)%360-180)<20)
-        r=np.median(((C[m]-c)*v).sum(1)) if m.sum()>5 else R
-        pos+= [np.array([c[0],ytop,c[2]])+v*r*.9, np.array([c[0],ymid,c[2]])+v*r]
+    # cloth grid: COL columns around the body, ROW rows from belt to hem; every vertex follows its four nearest grid points
+    v=C-c; ang=np.arctan2(v[:,0],v[:,2]); rad=np.hypot(v[:,0],v[:,2]); u=(ang/(2*np.pi)%1)*COL; h=np.clip((ytop-C[:,1])/(ytop-ybot),0,1)*(ROW-1)
+    c0=np.floor(u).astype(int)%COL; fu=u-np.floor(u); r0=np.minimum(np.floor(h).astype(int),ROW-2); fr=h-r0; W2=np.zeros((len(C),COL*ROW)); k=np.arange(len(C))
+    for a,wa in((c0,1-fu),((c0+1)%COL,fu)):
+        for b,wb in((r0,1-fr),(r0+1,fr)): np.add.at(W2,(k,a*ROW+b),wa*wb)
+    m=sk>.5; R=np.full((COL,ROW),np.nan)
+    for a in range(COL):
+        for b in range(ROW):
+            q=m&(np.abs((u-a+COL/2)%COL-COL/2)<.6)&(np.abs(h-b)<.5)
+            if q.sum()>4: R[a,b]=np.median(rad[q])
+    for b in range(ROW-2,-1,-1):   # rows without any cloth copy the row below
+        if np.isnan(R[:,b]).all(): R[:,b]=R[:,b+1]
+    for b in range(ROW):
+        g=~np.isnan(R[:,b]); R[:,b]=np.interp(np.arange(COL),np.flatnonzero(g),R[g,b],period=COL) if g.any() else R[:,b-1]
+    pos=[np.array([c[0]+np.sin(2*np.pi*a/COL)*R[a,b],ytop-(ytop-ybot)*b/(ROW-1),c[2]+np.cos(2*np.pi*a/COL)*R[a,b]]) for a in range(COL) for b in range(ROW)]
+    print(' skirt verts',int(m.sum()),'grid radius top/hem',np.round(R[:,0].mean(),3),np.round(R[:,-1].mean(),3))
     return sk,W2,pos
 CLIPS=[ # sword work is artist-made (no free capture of a trained swordsman exists); everything else is motion capture, see clips.py
 ('Guard',1,'Sword_Idle',1,0),('Slash1',2,'Sword_Regular_A+Sword_Regular_A_Rec',0,0),('Slash2',2,'Sword_Regular_B+Sword_Regular_B_Rec',0,0),('Slash3',2,'Sword_Regular_C',0,0),
@@ -384,9 +388,9 @@ for name,out,H,yt,yb in(('persian','prince',1.80/.98,.525,.31),('enemy1','raider
     names=['Root']+[sn[i] for i in keep]; order=['Root']; 
     def go(n):
         order.append(n); [go(m) for m in names if m!='Root' and sP[ix[m]]==ix[n]]
-    go('Hips'); base=order[:]; names=base+[f'{p}{k}' for p in PAN for k in(1,2)]
+    go('Hips'); base=order[:]; names=base+[f'Skirt{a}_{b}' for a in range(COL) for b in range(ROW)]
     par=[-1]+[names.index(sn[sP[ix[n]]]) if sP[ix[n]]>=0 and sn[sP[ix[n]]] in names else 0 for n in base[1:]]
-    for p in PAN: par+= [names.index('Hips'),names.index(p+'1')]
+    par+=[names.index('Hips')]*(COL*ROW)
     rest=np.array([[0,0,0.]]+[J[ix[n]] for n in base[1:]]+skp)*H
     full=np.zeros((len(C),len(names)))
     for i,n in enumerate(sn):
