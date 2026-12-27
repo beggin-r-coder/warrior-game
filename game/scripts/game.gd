@@ -119,6 +119,7 @@ func confine(f: Fighter) -> void:
 # ------------------------------------------------------------------ combat
 func resolve_hit(by: Fighter, f: Fighter, h: Array) -> void:
 	var at := f.position + Vector3.UP * randf_range(1.0, 1.35) + (by.position - f.position).normalized() * .28
+	if f.act.get("name", "") == "knock": at.y = .35
 	var side := (by.weapon.tip_pos() - at).normalized()
 	match f.defend(by, h):
 		"dodge":
@@ -128,7 +129,7 @@ func resolve_hit(by: Fighter, f: Fighter, h: Array) -> void:
 		"parry":
 			stats.parry += 1
 			spark(at, side, 40); ring(at, .9); sfx("parry", at, 1.0); slowmo(.18, .42); shake(.45)
-			by.react("heavy", f.position, 1.0); by.act_hit["x"] = 1
+			by.react("parried", f.position, 1.0); by.act_hit["x"] = 1
 			if by is Raider: by.drop_token(); by.wait = 1.6
 			prince.sands = minf(prince.sands + 22, 100); prince.counter_t = 1.1; flash_text("PARRY")
 		"block":
@@ -147,6 +148,7 @@ func resolve_hit(by: Fighter, f: Fighter, h: Array) -> void:
 			by.hitstop = stop; f.hitstop = stop
 			sfx("hit%d" % (randi() % 3), at, 1.0); blood(at, (f.position - by.position).normalized() * .6 + side * -.3); spark(at, side, 6)
 			shake(.28 if h[3] == "light" else .55)
+			f.hit_dir = by.weapon.vel
 			_hurt(f, by, dmg, h[3])
 			if by == prince:
 				hits += 1; hits_t = 2.2; stats.dealt += dmg; prince.sands = minf(prince.sands + 4, 100)

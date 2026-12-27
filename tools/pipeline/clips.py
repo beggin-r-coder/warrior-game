@@ -2,17 +2,6 @@
 from bake import *
 # name: (source, t0, t1, options)   hit = blade window, th = thrust, air = airborne span (ballistic height removed, the game adds its own)
 CUT={
-'Slash1':('cmu:02_08',1.45,2.75,dict(hit=(1.72,2.08))),
-'Slash2':('cmu:02_09',1.55,2.95,dict(hit=(1.98,2.36))),
-'Rise1':('cmu:02_08',8.95,10.5,dict(hit=(9.38,9.86))),
-'Rise2':('cmu:02_09',5.85,7.3,dict(hit=(6.2,6.62))),
-'SpinKick':('px:Male2_G4_SpinningBackKick',.62,1.95,{}),
-'SpinSlash':('cmu:91_59',.5,1.95,dict(hit=(.72,1.12))),
-'Slam':('cmu:02_07',2.75,4.5,dict(hit=(3.22,3.68))),
-'Chop':('cmu:02_07',.65,2.2,dict(hit=(1.12,1.55))),
-'Lunge':('px:Male2_Extended_3',2.6,4.1,dict(hit=(3.02,3.36))),
-'Counter':('cmu:144_28',.5,1.7,dict(hit=(.66,.92))),
-'Thrust':('cmu:02_05',9.6,10.9,dict(hit=(9.76,10.02),th=1)),
 'Crescent':('px:Male2_G20_ReverseSpinCrescentRight',.2,1.7,{}),
 'PushKick':('px:Male2_G17_PushKickLeft',2.05,3.6,{}),
 'DiveRoll':('cmu:127_23',.28,2.15,dict(face='path',wr=70)),
@@ -23,14 +12,11 @@ CUT={
 'StopRun':('px:Male2_C2_RunToStand',1.05,2.15,dict(face='path')),
 'StopSprint':('cmu:127_05',.42,2.2,dict(face='path')),
 'Pivot':('px:Male1_C17_RunTurnAround',1.25,2.62,{}),
-'Reel':('px:Male1_C08_RunBackToStand',2.15,3.5,dict(face='end')),
 'Fall':('cmu:90_18',.62,1.9,{}),
-'Rise':('cmu:140_08',2.55,5.3,dict(face='end')),
 'Taunt':('px:Male2_D11_ReadyToTaunt1ToReady',1.3,3.9,{}),
 }
 LOOP={ # candidates for loop start / end windows
 'Idle':('px:Neutral_ID',(1,3),(8,11),dict(face='mean')),
-'Guard':('px:Male2_E8_Bounce',(.2,1.8),(3.6,5.4),dict(face='mean')),
 }
 GAIT={ # direction of travel (deg from facing), wanted strides
 'Walk':('px:Proud_FW',0,2),'Stride':(['px:Rushed_FW','px:Angry_FW','px:Rushed_FR','px:Angry_FR','px:Neutral_FR','px:Male2_B3_Walk'],0,2),'Run':('px:Male1_C03_Run',0,1),'Back':(['px:%s_%s'%(a,b) for a in('Rushed','Angry','Neutral','BentKnees','Heavyset') for b in('BW','BR')]+['px:Male1_C07_RunBack','px:Male1_B6_WalkBackwards'],180,2),

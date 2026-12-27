@@ -170,7 +170,7 @@ func play(a: Dictionary, target: Fighter = null) -> void:
 	weapon.trail_on = false
 	(_anim.get_node("clip") as AnimationNodeAnimation).animation = a.clip
 	tree.set("parameters/seek/seek_request", act_t)
-	tree.set("parameters/ts/scale", a.get("spd", 1.0))
+	tree.set("parameters/ts/scale", rate_at(a, act_t))
 	tree.set("parameters/act/blend_amount", 1.0)
 	_hl = a.get("hl", .065)
 	_switch = a.get("coast", true)
@@ -187,11 +187,19 @@ func _setup_warp(a: Dictionary, target: Fighter) -> void:
 	face_to = atan2(to.x, to.z)
 	var th: float = a.hits[0][0] + .04
 	var r := (root_at(a.clip, th) - root_at(a.clip, act_t)).length()
-	var need: float = d - a.get("dist", 1.25)
-	var tm: float = maxf((th - act_t) / a.get("spd", 1.0), .05)
-	warp_t0 = act_t; warp_t1 = th
+	var need: float = d - a.get("dist", 1.5)
+	var tm: float = maxf((th - act_t) / rate_at(a, (act_t + th) * .5), .05)
+	warp_t0 = act_t; warp_t1 = th; warp_tm = tm
 	warp_vel = to / d * (clampf(need - r - maxf(_body_v.dot(to / d), 0.0) * .066, -r - .6, a.get("warp", 2.6)) / tm)
 	warp_vel = warp_vel.limit_length(15.0)
+
+## Playback speed: constant `spd`, or a `rate` curve [[clip time, speed], ...] for slow wind-ups and fast cuts.
+static func rate_at(a: Dictionary, t: float) -> float:
+	if not a.has("rate"): return a.get("spd", 1.0)
+	var c: Array = a.rate
+	for i in range(1, c.size()):
+		if t < c[i][0]: return lerpf(c[i - 1][1], c[i][1], clampf((t - c[i - 1][0]) / (c[i][0] - c[i - 1][0]), 0, 1))
+	return c[-1][1]
 
 func stop_act(out := .1) -> void:
 	act = {}
@@ -241,6 +249,8 @@ func _process(delta: float) -> void:
 
 var warp_t0 := 0.0
 var warp_t1 := 0.0
+var warp_tm := 0.1
+var hit_dir := Vector3.ZERO      # travel of the blade that struck us
 var coast := Vector3.ZERO
 var _body_v := Vector3.ZERO
 var _switch := false
@@ -257,7 +267,9 @@ func _run_action(dt: float) -> void:
 	var a := act
 	var t0 := act_t
 	act_age += dt
-	act_t = minf(act_t + dt * a.get("spd", 1.0), a.to)
+	var sp := rate_at(a, act_t)
+	act_t = minf(act_t + dt * sp, a.to)
+	tree.set("parameters/ts/scale", sp)
 	if a.has("hold") and act_t > a.hold:   # frozen pose until released (plunge, knock-down)
 		act_t = a.hold
 		tree.set("parameters/ts/scale", 0.0)
@@ -267,7 +279,7 @@ func _run_action(dt: float) -> void:
 		if a.has("hits") and act_t < warp_t1:
 			var u0 := clampf((t0 - warp_t0) / (warp_t1 - warp_t0), 0, 1)
 			var u1 := clampf((act_t - warp_t0) / (warp_t1 - warp_t0), 0, 1)
-			position += warp_vel * ((smoothstep(0, 1, u1) - smoothstep(0, 1, u0)) * (warp_t1 - warp_t0) / a.get("spd", 1.0))
+			position += warp_vel * ((smoothstep(0, 1, u1) - smoothstep(0, 1, u0)) * warp_tm)
 		else: warp_vel = Vector3.ZERO
 	if face_to != null:
 		yaw = lerp_angle(yaw, face_to, 1.0 - exp(-18.0 * dt))
@@ -421,19 +433,27 @@ func react(kind: String, from: Vector3, power: float) -> void:
 	vel = Vector3.ZERO
 	match kind:
 		"light":
-			push = away * 2.4 * power
-			play({clip = ["HitChest", "HitHead"][randi() % 2], to = .32, spd = .8, hl = .04, out = .1, name = "hurt", cancel = .28})
+			push = away * .7 * power
+			# the body goes where the blade goes
+			var l := hit_dir.rotated(Vector3.UP, -yaw)
+			var clip := "HitA" if l.x > 0.0 else "HitB"
+			if absf(l.y) > absf(l.x) * 1.1: clip = "HitUp" if l.y > 0.0 else "HitGut"
+			play({clip = clip, to = .7, rate = [[0, 1.3], [.12, 1.0], [.3, 1.05]], hl = .03, out = .12, name = "hurt", cancel = .3})
 		"heavy":
-			push = away * 2.6
+			push = away * .8
 			yaw = yaw_to(from)
-			play({clip = "Reel", to = 1.05, spd = 1.1, hl = .05, out = .12, name = "stagger"})
+			play({clip = "Stagger", to = 1.28, spd = 1.05, hl = .035, out = .13, name = "stagger"})
+		"parried":
+			push = away * 1.6
+			yaw = yaw_to(from)
+			play({clip = "GuardBreak", to = 1.0, rate = [[0, 1.2], [.2, .7], [.6, .8]], hl = .04, out = .14, name = "stagger"})
 		"knock":
 			yaw = yaw_to(from)
-			push = away * 3.4
-			play({clip = "Fall", from = .08, to = 1.2, spd = 1.0, hl = .045, name = "knock", iframe = [.12, 9.0], plant = false})
+			push = away * .8
+			play({clip = "KnockBack", from = .04, to = .83, spd = .82, hl = .04, name = "knock", iframe = [.12, 9.0], plant = false})
 
 func get_up() -> void:
-	play({clip = "Rise", from = .5, to = 2.55, spd = 1.9, hl = .13, name = "getup", iframe = [0.0, 1.7], cancel = 2.0, out = .13, plant = false})
+	play({clip = "GetUp", to = 1.5, spd = 1.15, hl = .1, name = "getup", iframe = [0.0, 1.1], cancel = 1.2, out = .13, plant = false})
 
 func on_vaulted(_by: Fighter) -> void:
 	pass

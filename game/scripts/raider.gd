@@ -2,14 +2,15 @@ class_name Raider extends Fighter
 ## Enemy brain: circles the player, asks the director for an attack token, telegraphs, strikes.
 
 const ATK := {
-	"SLASH": {clip = "Slash1", to = 1.2, spd = 1.0, hl = .1, hits = [[.3, .6, 10, "light"]], link = .68, range = 2.7},
-	"SLASH2": {clip = "Slash2", from = .15, to = 1.35, spd = 1.05, hl = .08, hits = [[.45, .78, 12, "light"]], range = 2.7},
-	"RISE": {clip = "Rise1", to = 1.45, spd = 1.0, hl = .11, hits = [[.48, .86, 13, "light"]], range = 2.7},
-	"CHOP": {clip = "Chop", to = 1.5, spd = 1.0, hl = .11, hits = [[.52, .86, 15, "light"]], range = 3.0},
-	"KICK": {clip = "PushKick", from = .12, to = 1.5, spd = 1.15, hl = .1, hits = [[.62, .9, 11, "heavy"]], range = 2.6},
-	"LUNGE": {clip = "Lunge", to = 1.45, spd = .85, hl = .1, hits = [[.44, .76, 18, "knock"]], range = 5.5, reach = 7.0, warp = 4.0, heavy = true},
-	"SPIN": {clip = "SpinSlash", to = 1.4, spd = .8, hl = .11, hits = [[.24, .62, 18, "knock"]], range = 3.2, heavy = true},
-	"CRESCENT": {clip = "Crescent", to = 1.45, spd = 1.0, hl = .1, hits = [[.62, .86, 16, "knock"]], range = 2.8, heavy = true},
+	"SLASH": {clip = "Slash1", to = 1.35, rate = [[0, .5], [.12, .42], [.17, .85], [.34, .85], [.5, 1.0]], hl = .1, hits = [[.17, .33, 10, "light"]], link = .4, range = 2.9},
+	"SLASH2": {clip = "Slash2", to = 1.45, rate = [[0, .6], [.13, .5], [.18, .85], [.36, .85], [.6, 1.0]], hl = .07, hits = [[.18, .34, 12, "light"]], range = 2.9},
+	"RISE": {clip = "Heavy", from = .1, to = .95, rate = [[.1, .6], [.28, .5], [.33, .9], [.6, .8]], hl = .11, hits = [[.33, .56, 13, "light"]], out = .2, range = 2.9},
+	"CHOP": {clip = "Stab", to = 1.45, rate = [[0, .75], [.3, .6], [.35, .95], [.6, .95]], hl = .11, hits = [[.34, .5, 15, "light"]], range = 3.1},
+	"KICK": {clip = "PushKick", from = .12, to = 1.5, spd = 1.1, hl = .1, hits = [[.62, .9, 11, "heavy"]], range = 2.6, dist = 1.15},
+	"LUNGE": {clip = "Dash", to = 1.5, rate = [[0, .5], [.2, .4], [.25, .85], [.6, .85], [.8, 1.0]], hl = .1, hits = [[.25, .42, 18, "knock"]], range = 5.5, reach = 7.0, warp = 4.0, heavy = true},
+	"SPIN": {clip = "Heavy", from = 2.1, to = 4.1, rate = [[2.1, .6], [2.4, .55], [2.48, .95], [2.8, .85], [3.2, 1.0]], hl = .12, hits = [[2.46, 2.7, 18, "knock"]], range = 3.2, heavy = true},
+	"HOOK": {clip = "Hook", to = 1.05, rate = [[0, .5], [.18, .5], [.23, .9], [.4, .8]], hl = .1, hits = [[.21, .36, 9, "heavy"]], range = 2.4, dist = 1.05},
+	"CRESCENT": {clip = "Crescent", to = 1.45, spd = .95, hl = .1, hits = [[.62, .86, 16, "knock"]], range = 2.8, dist = 1.2, heavy = true},
 }
 var foe: Fighter
 var token := false
@@ -36,7 +37,7 @@ func _ready() -> void:
 
 func on_vaulted(by: Fighter) -> void:
 	var p := yaw_to(by.position)
-	play({clip = "Reel", to = 1.2, spd = 1.0, hl = .1, out = .13, name = "stagger"})
+	play({clip = "Stagger", to = 1.28, spd = 1.0, hl = .1, out = .13, name = "stagger"})
 	yaw = p; drop_token()
 
 func drop_token() -> void:
@@ -46,7 +47,7 @@ func think(dt: float) -> void:
 	intro = move_toward(intro, 0.0, dt * 1.1)
 	if dead:
 		vel = Vector3.ZERO
-		if act_t > 1.1 or act.get("name", "") != "death": dis += dt * .55
+		if act.is_empty() or act_t >= act.to - .02: dis += dt * .55
 		mat.set_shader_parameter("dissolve", clampf(dis, 0, 1))
 		if dis > .05 and not act_hit.has("sand"):
 			act_hit["sand"] = true; game.sand_burst(position - Vector3(sin(yaw), 0, cos(yaw)) * .5)
@@ -98,7 +99,7 @@ func think(dt: float) -> void:
 	turn_to(yaw_to(foe.position), 7.0, dt)
 
 func _choose(d: float) -> String:
-	if d < 3.0: return ["SLASH", "SLASH", "RISE", "CHOP", "KICK", "SPIN", "CRESCENT"][randi() % 7]
+	if d < 3.0: return ["SLASH", "SLASH", "RISE", "CHOP", "KICK", "HOOK", "SPIN", "CRESCENT"][randi() % 8]
 	if d > 3.8 and d < 5.4 and randf() < .04: return "LUNGE"
 	return ""
 
@@ -112,12 +113,13 @@ func _attack(n: String) -> void:
 func on_act_end(a: Dictionary) -> void:
 	match a.get("name", ""):
 		"knock": act_t = a.to; return
-		"death": act_t = a.to; return
+		"death", "kdeath": act_t = a.to; return
 	if a.has("hits"): drop_token(); wait = randf_range(1.2, 2.6)
 	stop_act(a.get("out", .14))
 
 func defend(by: Fighter, h: Array) -> String:
-	if not dead and act.get("name", "") == "knock" and act_t > .45: return "hit"   # can be struck while down
+	if not dead and act.get("name", "") == "knock" and act_t > .45:      # on the floor only blows driven downwards connect
+		return "hit" if by.act.get("name", "") in ["FINISH", "H4", "PLUNGE", "SLIDE"] else "dodge"
 	if invulnerable(): return "dodge"
 	if guarding and h[3] == "light" and absf(angle_difference(yaw, yaw_to(by.position))) < 1.2: return "block"
 	return "hit"

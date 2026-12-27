@@ -2,21 +2,22 @@ class_name Prince extends Fighter
 ## Player controller. All moves are data driven, see MOVES.
 
 const MOVES := {
-	"L1": {clip = "Slash1", from = .06, to = 1.05, spd = 1.55, hl = .05, hits = [[.3, .6, 10, "light"]], cancel = .66, free = .8, out = .13},
-	"L2": {clip = "Slash2", from = .2, to = 1.2, spd = 1.55, hl = .055, hits = [[.45, .78, 11, "light"]], cancel = .84, free = .98, out = .13},
-	"L3": {clip = "SpinKick", from = .06, to = 1.25, spd = 1.3, hl = .055, hits = [[.42, .62, 22, "knock"]], cancel = .88, free = 1.0, out = .13},
-	"H1": {clip = "Rise1", from = .16, to = 1.35, spd = 1.45, hl = .06, hits = [[.48, .86, 16, "light"]], cancel = .96, free = 1.1, out = .14},
-	"H2": {clip = "Rise2", from = .08, to = 1.2, spd = 1.45, hl = .06, hits = [[.4, .74, 17, "light"]], cancel = .84, free = 1.0, out = .14},
-	"H3": {clip = "SpinSlash", from = .0, to = 1.3, spd = 1.2, hl = .055, hits = [[.24, .62, 20, "heavy"]], cancel = .84, free = 1.0, out = .14},
-	"H4": {clip = "Slam", from = .1, to = 1.65, spd = 1.35, hl = .06, hits = [[.54, .86, 30, "knock"]], slam = .84, cancel = 1.15, free = 1.25, out = .15},
-	"DASH": {clip = "Lunge", from = .1, to = 1.4, spd = 1.2, hl = .06, hits = [[.44, .76, 20, "knock"]], cancel = .86, free = 1.0, out = .14, reach = 7.0, warp = 4.0},
-	"COUNTER": {clip = "Counter", from = .02, to = 1.1, spd = 1.15, hl = .045, hits = [[.17, .42, 38, "knock"]], cancel = .7, free = .85, out = .14, reach = 6.0, warp = 4.0},
+	"L1": {clip = "Slash1", to = 1.3, rate = [[0, 1.25], [.14, 1.25], [.17, .72], [.34, .9], [.5, 1.15]], hl = .05, hits = [[.17, .33, 10, "light"]], cancel = .35, free = .72, out = .14},
+	"L2": {clip = "Slash2", from = .02, to = 1.4, rate = [[0, 1.1], [.15, 1.0], [.18, .85], [.36, .95], [.55, 1.2]], hl = .05, hits = [[.18, .34, 11, "light"]], cancel = .4, free = .85, out = .14},
+	"L3": {clip = "Slash3", to = 1.7, rate = [[0, .95], [.4, 1.1], [.55, .9], [.8, 1.0], [1.0, 1.25]], hl = .055, hits = [[.08, .25, 7, "light"], [.55, .77, 20, "knock"]], cancel = .95, free = 1.2, out = .15},
+	"H1": {clip = "Heavy", from = .1, to = .92, spd = 1.05, hl = .07, hits = [[.33, .56, 16, "light"]], cancel = .66, free = .85, out = .17},
+	"H2": {clip = "Heavy", from = .8, to = 1.55, spd = 1.05, hl = .055, hits = [[1.04, 1.27, 17, "light"]], cancel = 1.36, free = 1.5, out = .17},
+	"H3": {clip = "Heavy", from = 1.45, to = 2.25, spd = 1.05, hl = .055, hits = [[1.66, 1.96, 20, "heavy"]], cancel = 2.08, free = 2.15, out = .17},
+	"H4": {clip = "Heavy", from = 2.1, to = 3.95, rate = [[2.1, 1.05], [2.7, .95], [3.0, 1.2]], hl = .06, hits = [[2.46, 2.7, 30, "knock"]], slam = 2.62, cancel = 3.0, free = 3.3, out = .16},
+	"FINISH": {clip = "Heavy", from = 2.12, to = 3.95, rate = [[2.1, 1.05], [2.7, .95], [3.0, 1.2]], hl = .07, hits = [[2.46, 2.72, 30, "knock"]], slam = 2.62, cancel = 3.0, free = 3.3, out = .16, dist = 1.1, warp = 3.2},
+	"DASH": {clip = "Dash", from = .06, to = 1.5, rate = [[0, 1.15], [.25, .9], [.45, .95], [.7, 1.25]], hl = .06, hits = [[.25, .42, 20, "knock"]], cancel = .6, free = .95, out = .15, reach = 7.0, warp = 4.0},
+	"COUNTER": {clip = "Heavy", from = 1.5, to = 2.3, spd = 1.2, hl = .05, hits = [[1.66, 1.96, 38, "knock"]], cancel = 2.05, free = 2.15, out = .17, reach = 6.0, warp = 4.0},
 	"ROLL": {clip = "DiveRoll", from = .04, to = 1.78, spd = 1.6, hl = .055, iframe = [.04, 1.25], cancel = 1.32, free = 1.42, out = .1, plant = false},
 	"STEPL": {clip = "StepL", from = .1, to = 1.15, spd = 1.45, hl = .05, iframe = [.1, .7], cancel = .74, free = .85, out = .12, plant = false},
 	"STEPR": {clip = "StepR", from = .1, to = 1.15, spd = 1.45, hl = .05, iframe = [.1, .7], cancel = .74, free = .85, out = .12, plant = false},
 	"SLIDE": {clip = "SlideStart", from = .05, to = .74, spd = 1.1, hl = .07, iframe = [.1, .7], hits = [[.25, .7, 8, "knock", 1.25]], reach = 0.0, plant = false},
 	"SLIDEX": {clip = "SlideExit", to = .48, spd = 1.1, hl = .06, cancel = .2, free = .3, out = .1, plant = false},
-	"PLUNGE": {clip = "Chop", from = .1, to = 1.5, spd = 1.3, hl = .06, hold = .5, hits = [[.51, .8, 26, "knock", 2.5]], reach = 0.0, cancel = .95, free = 1.05, out = .14, plant = false},
+	"PLUNGE": {clip = "Stab", from = .2, to = 1.4, spd = 1.15, hl = .06, hold = .35, hits = [[.36, .5, 26, "knock", 2.5]], reach = 0.0, cancel = .7, free = .85, out = .15, plant = false},
 	"VAULT": {clip = "Aerial", coast = false, from = .1, to = 1.0, spd = 1.05, hl = .06, root = 0.0, iframe = [0.0, 9.0], cancel = .98, out = .1, plant = false},
 	"PIVOT": {clip = "Pivot", from = .0, to = 1.05, spd = 1.35, hl = .07, cancel = .3, out = .09, plant = false},
 	"STOP": {clip = "StopRun", from = .0, to = 1.05, spd = 1.15, hl = .08, cancel = 0.0, free = 0.0, out = .16},
@@ -138,12 +139,14 @@ func _start(w: Vector3, m: float) -> bool:
 	match b:
 		"light":
 			if counter_t > 0.0 and target: _counter(); return true
+			if _finish(): return true
 			if run_t > .55 or (act.get("name", "") == "SLIDEX"): run_t = 0; _aim(w, m); _do("DASH"); combo = 0; return true
 			if combo_t <= 0.0 or combo >= 3: combo = 0
 			combo += 1; combo_t = 1.1; _aim(w, m); _do("L%d" % combo)
 			return true
 		"heavy":
 			if counter_t > 0.0 and target: _counter(); return true
+			if _finish(): return true
 			if combo_t <= 0.0 or combo >= 4: combo = 0
 			combo = clampi(combo + 1, 1, 4); 
 			combo_t = 1.4; _aim(w, m); _do("H%d" % combo)
@@ -181,6 +184,12 @@ func _start(w: Vector3, m: float) -> bool:
 			return true
 	return false
 var stop_soft := false
+
+## Enemy on the floor within reach: drive the blade down into them.
+func _finish() -> bool:
+	if target == null or target.act.get("name", "") != "knock" or target.act.has("finished") or position.distance_to(target.position) > 3.4: return false
+	combo = 0; combo_t = 0.0; target.act.finished = true; _do("FINISH")
+	return true
 
 func _counter() -> void:
 	counter_t = 0.0; combo = 3; combo_t = 1.2
@@ -226,8 +235,8 @@ func on_act_end(a: Dictionary) -> void:
 func on_land() -> void:
 	game.dust(position, 8)
 	if act.get("name", "") == "PLUNGE":
-		act.erase("hold"); act = act.duplicate(); act_t = .51
-		tree.set("parameters/ts/scale", 1.3)
+		act.erase("hold"); act = act.duplicate(); act_t = .36
+		tree.set("parameters/seek/seek_request", act_t)
 		game.shockwave(position + Vector3(sin(yaw), 0, cos(yaw)) * .9, 1.2)
 	elif not dead:
 		play({clip = "Leap", from = .84, to = 1.14, spd = 1.1, hl = .045, root = 0.0, cancel = .86, free = .98, out = .1, name = "land"})

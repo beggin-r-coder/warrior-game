@@ -1,3 +1,5 @@
+from scipy.spatial.transform import Slerp
+from scipy.ndimage import gaussian_filter1d as G1
 """Rig + retarget + GLB writer.  build.py WORKDIR OUTDIR
  - moves the Tripo skeleton onto the clean prince / the unrigged enemy (joint fitting by limb slices)
  - transfers skin weights through a joint-space warp, adds skirt chains
@@ -8,7 +10,7 @@ from glb import Glb
 import clips
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rot
-FPS=30
+FPS=60
 S=np.load(W+'/src.npz',allow_pickle=True); sn=[str(x) for x in S['names']]; sJ=S['J']*1.0214; sP=S['par']; sC=S['co']*1.0214; sW=S['W']
 keep=[i for i,n in enumerate(sn) if not(n.endswith('_End') or n=='neutral_bone' or n.endswith('4'))]
 ix={n:i for i,n in enumerate(sn)}
@@ -102,8 +104,10 @@ def skirt(C,tv,wt,J,A,ytop,ybot):
         r=np.median(((C[m]-c)*v).sum(1)) if m.sum()>5 else R
         pos+= [np.array([c[0],ytop,c[2]])+v*r*.9, np.array([c[0],ymid,c[2]])+v*r]
     return sk,W2,pos
-CLIPS=[ # hand-keyed clips still in use (no good capture exists); everything else is motion capture, see clips.py
-('Block',2,'Sword_Block',0,0),('HitChest',1,'Hit_Chest',0,0),('HitHead',1,'Hit_Head',0,0),('SlideStart',2,'Slide_Start',0,0),('SlideExit',2,'Slide_Exit',0,0)]
+CLIPS=[ # sword work is artist-made (no free capture of a trained swordsman exists); everything else is motion capture, see clips.py
+('Guard',1,'Sword_Idle',1,0),('Slash1',2,'Sword_Regular_A+Sword_Regular_A_Rec',0,0),('Slash2',2,'Sword_Regular_B+Sword_Regular_B_Rec',0,0),('Slash3',2,'Sword_Regular_C',0,0),
+('Heavy',2,'Sword_Heavy_Combo',0,0),('Dash',2,'Sword_Dash',0,0),('Stab',1,'Sword_Attack',0,0),('Hook',2,'Melee_Hook+Melee_Hook_Rec',0,0),('KnockBack',2,'Hit_Knockback',0,0),('GetUp',2,'LayToIdle',0,0),
+('Block',2,'Sword_Block',0,0),('GuardBreak',2,'Idle_Shield_Break',0,0),('SlideStart',2,'Slide_Start',0,0),('SlideExit',2,'Slide_Exit',0,0)]
 UAL={1:Glb(W+'/ual1.glb'),2:Glb(W+'/ual2.glb')}
 MAP={'Hips':'pelvis','Spine':'spine_01','Spine1':'spine_02','Spine2':'spine_03','Neck':'neck_01','Head':'Head'}
 for s,q in(('Left','l'),('Right','r')):
@@ -130,6 +134,96 @@ def restalign(g,J):
     return A
 def ual_pose(g,c):
     return g.sample(c,FPS)
+def legik(Rw,hips,T,ni,rest):
+    """two-bone IK: feet to the ankle targets T[side], knees keep their direction"""
+    for sd in T:
+        a,b,f=ni[sd+'UpLeg'],ni[sd+'Leg'],ni[sd+'Foot']; Hj=hips+Rw[:,ni['Hips']]@(rest[a]-rest[ni['Hips']])
+        u=rest[b]-rest[a]; v=rest[f]-rest[b]; l1,l2=np.linalg.norm(u),np.linalg.norm(v)
+        for k in range(len(Rw)):
+            d=T[sd][k]-Hj[k]; L=np.linalg.norm(d); L2=min(L,(l1+l2)*.998); L2=max(L2,abs(l1-l2)+.01); e=d/L
+            kn=Rw[k,a]@u; pole=kn-e*(kn@e)
+            if np.linalg.norm(pole)<.02:  # nearly straight: bend towards hip-forward
+                fw=Rw[k,ni['Hips']]@np.array([0,0,1.]); pole=pole+(fw-e*(fw@e))*.1
+            pole/=np.linalg.norm(pole); ca=(l1*l1+L2*L2-l2*l2)/(2*l1*L2); sa=np.sqrt(max(0,1-ca*ca))
+            kp=e*ca*l1+pole*sa*l1; an=e*L2
+            Rw[k,a]=align(Rw[k,a]@u,kp)@Rw[k,a]; Rw[k,b]=align(Rw[k,b]@v,an-kp)@Rw[k,b]
+# Hit reactions, built on the guard stance: torso (pitch, twist, roll), head extra, arm fling (deg), hips shift (m), backward travel, steps
+REACT={ # + pitch folds forward, + twist turns to the character's left
+'HitA':((-10,46,-16),(-6,26,-8),30,(.07,-.07,-.12),.34,2,.72),'HitB':((-10,-46,16),(-6,-26,8),30,(-.07,-.07,-.12),.34,2,.72),
+'HitGut':((44,8,0),(16,0,0),-14,(0,-.13,-.24),.38,2,.8),'HitUp':((-34,14,-5),(-26,0,0),46,(0,-.03,-.04),.4,2,.78),
+'Stagger':((-30,30,-12),(-18,14,0),52,(0,-.1,-.12),1.15,4,1.3)}
+def reactions(out,names,par,rest,ni):
+    g=out['Guard']; L0=Rot.from_quat(g['q'][0]).as_matrix(); h0=g['hips'][0]; B=np.empty((len(names),3,3)); P0=np.empty((len(names),3))
+    for i in range(len(names)):
+        B[i]=L0[i] if par[i]<0 else B[par[i]]@L0[i]; P0[i]=0 if par[i]<0 else (h0 if names[i]=='Hips' else P0[par[i]]+B[par[i]]@(rest[i]-rest[par[i]]))
+    ss=lambda x:(lambda u:u*u*(3-2*u))(np.clip(x,0,1))
+    for nm,(tor,hd,arm,hp,back,ns,T) in REACT.items():
+        n=int(T*FPS)+1; t=np.arange(n)/FPS; big=nm=='Stagger'
+        e=np.interp(t,[0,.05,.2 if not big else .45,T*.92],[0,1,.88,0]); e=G1(e,1.5,mode='nearest'); e[0]=0; Rw=np.tile(B,(n,1,1,1)); eu=lambda a,w:Rot.from_euler('yxz',np.outer(w,[a[1],a[0],a[2]]),degrees=True).as_matrix()
+        wob=e if not big else e*(1+.35*np.sin(t*13))
+        for i,m in enumerate(names):
+            w={'Hips':.18,'Spine':.42,'Spine1':.7}.get(m); up=par[i]
+            chain=m; 
+            while w is None:
+                if chain in('Spine2','LeftUpLeg','RightUpLeg','Root') or chain.startswith('Skirt'): w=1. if chain=='Spine2' else 0.
+                else: chain=names[par[names.index(chain)]]
+            A=eu(tor,wob*w); Rw[:,i]=A@Rw[:,i]
+            c=m; head=False; side=0
+            while c!='Root':
+                if c in('Neck','Head'): head=True
+                if c=='LeftArm': side=1
+                if c=='RightArm': side=-1
+                c=names[par[names.index(c)]]
+            if head: Rw[:,i]=eu(hd,wob*(.4 if m=='Neck' else 1))@Rw[:,i]
+            if side: Rw[:,i]=eu((-arm*.35,0,arm*side),np.roll(wob,2)*(np.arange(n)>1))@Rw[:,i]
+        Rw=follow(Rw,names,par,False)
+        root=np.zeros((n,3)); root[:,2]=-back*ss(t/(T*.62)); root[:,2]=G1(root[:,2],1,mode='nearest'); root-=root[0]
+        hips=h0+np.outer(G1(e,2,mode='nearest')-G1(e,2,mode='nearest')[0],hp); F={}
+        first='Left' if tor[1]>0 else 'Right'; other='Right' if first=='Left' else 'Left'; seg=T*.62/ns
+        for sd in('Left','Right'):
+            z=np.zeros(n); y=np.zeros(n); cur=0.
+            for k in range(ns):
+                if (first if k%2==0 else other)!=sd: continue
+                goal=-back if k>=ns-2 else -back*min(1,(k+1.6)/ns); a=.02+k*seg*.92; u=(t-a)/(seg*1.15); m=(u>0)&(u<1); z=np.where(u>0,cur+(goal-cur)*ss(u),z); y=np.where(m,.09*np.sin(np.pi*np.clip(u,0,1)),y); cur=goal
+            f=P0[ni[sd+'Foot']]+0*t[:,None]; f=f+np.stack([0*t,y,z],1)-root; F[sd]=f
+        legik(Rw,hips,F,ni,rest)
+        Rl=np.stack([Rw[:,i] if par[i]<0 else Rw[:,par[i]].transpose(0,2,1)@Rw[:,i] for i in range(len(names))],1); q=Rot.from_matrix(Rl.reshape(-1,3,3)).as_quat().reshape(n,-1,4)
+        for k in range(1,n): fl=(q[k]*q[k-1]).sum(-1)<0; q[k][fl]*=-1
+        out[nm]=dict(t=t,q=q,hips=hips,root=root,loop=0,speed=0)
+SPRING={'Spine':7.5,'Spine1':7,'Spine2':6.5,'Neck':5,'Head':4.5,'Shoulder':6.5,'Arm':6.5,'ForeArm':6,'Hand':5}   # Hz
+def follow(Rw,names,par,loop):
+    """Overlapping action: each upper-body joint chases its key pose on a slightly under-damped spring, looser towards
+    the hand. Swings whip, stops overshoot and settle, held poses stay alive. Input is read ahead so hits keep their time."""
+    n=len(Rw); o=Rw.copy(); sub=4; dt=1/(FPS*sub); L={}
+    for i,m in enumerate(names):
+        if par[i]>=0: L[i]=Rw[:,par[i]].transpose(0,2,1)@Rw[:,i]
+    for i,m in enumerate(names):
+        f=SPRING.get(m.replace('Left','').replace('Right',''))
+        if f:
+            w=2*np.pi*f; z=.68; ahead=.034; sl=Slerp(np.arange(n)/FPS,Rot.from_matrix(L[i])); T=(n-1)/FPS
+            u=np.arange((n-1)*sub+1)*dt+ahead; Q=sl(u%T if loop else np.clip(u,0,T))
+            x=Q[0] if loop else sl(0.); v=np.zeros(3); res=[]
+            for lap in range(2 if loop else 1):
+                res=[]
+                for k in range(n):
+                    if k or lap:
+                        for j in range(sub):
+                            e=(Q[max(k-1,0)*sub+j+1]*x.inv()).as_rotvec(); v=v+(w*w*e-2*z*w*v)*dt; x=Rot.from_rotvec(v*dt)*x
+                    res.append(x.as_matrix())
+            L[i]=np.array(res)
+            if loop: # close
+                d=Rot.from_matrix(L[i][0]@L[i][-1].T).as_rotvec(); L[i]=np.array([Rot.from_rotvec(d*k/(n-1)).as_matrix()@L[i][k] for k in range(n)])
+    for i in range(len(names)):
+        if par[i]>=0: o[:,i]=o[:,par[i]]@L[i]
+    return o
+def sample2(g,cl):
+    """'A+B' plays B after A, root motion continued"""
+    out=None
+    for c in cl.split('+'):
+        R,P,t=g.sample(c,FPS); ri=g.names.index('root')
+        if out is None: out=[R,P,t]; continue
+        P=P+(out[1][-1:,ri:ri+1]-P[:1,ri:ri+1])*[1,0,1]; out=[np.concatenate([out[0],R[1:]]),np.concatenate([out[1],P[1:]]),np.concatenate([out[2],out[2][-1]+t[1:]])]
+    return out
 def retarget(J,H,names,par,rest,only=None):
     out={}; g1=UAL[1]; A=restalign(g1,J)
     th=lambda P,a:np.linalg.norm
@@ -150,7 +244,7 @@ def retarget(J,H,names,par,rest,only=None):
             left[n]=w(pn).T@w(n)
     pickle.dump((J,names,None,par,rest),open(f'{W}/rig.pkl','wb')); out.update(clips.for_build(f'{W}/rig.pkl',H,{**grip,**left}))
     for c in CLIPS:
-        nm,gk,cl,loop,inpl=c; g=UAL[gk]; gi=g.names.index; R,P,t=g.sample(cl,FPS); K=len(t)
+        nm,gk,cl,loop,inpl=c; g=UAL[gk]; gi=g.names.index; R,P,t=sample2(g,cl); K=len(t)
         root=P[:,gi('root')].copy(); vel=(root[-1]-root[0])/t[-1]; rr=root-root[0]
         P=P-root[:,None]*[1,0,1] if nm!='Vault' else P-root[:,None]
         Rw=np.zeros((K,len(names),3,3)); Rw[:]=np.eye(3)
@@ -159,20 +253,11 @@ def retarget(J,H,names,par,rest,only=None):
         for n in names:
             if n in grip: Rw[:,ni[n]]=Rw[:,par[ni[n]]]@grip[n]
         mid=(P[:,gi('thigh_l')]+P[:,gi('thigh_r')])/2*s+[0,dy,0]
+        if nm not in('Block','BlockHold'):
+            Rw=follow(Rw,names,par,loop); mid=mid if loop else G1(mid,2.4,axis=0,mode='nearest')
         offm=(rest[ni['LeftUpLeg']]+rest[ni['RightUpLeg']])/2-rest[ni['Hips']]
         hips=mid-(Rw[:,ni['Hips']]@offm)
-        for sd,q in(('Left','l'),('Right','r')):
-            a,b,f=ni[sd+'UpLeg'],ni[sd+'Leg'],ni[sd+'Foot']
-            Hj=hips+Rw[:,ni['Hips']]@(rest[a]-rest[ni['Hips']]); T=P[:,gi('foot_'+q)]*s+[0,dy,0]
-            u=rest[b]-rest[a]; v=rest[f]-rest[b]; l1,l2=np.linalg.norm(u),np.linalg.norm(v)
-            for k in range(K):
-                d=T[k]-Hj[k]; L=np.linalg.norm(d); L2=min(L,(l1+l2)*.998); L2=max(L2,abs(l1-l2)+.01); e=d/L
-                kn=Rw[k,a]@u; pole=kn-e*(kn@e)
-                if np.linalg.norm(pole)<.02:  # nearly straight: bend towards hip-forward
-                    fw=Rw[k,ni['Hips']]@np.array([0,0,1.]); pole=pole+(fw-e*(fw@e))*.1
-                pole/=np.linalg.norm(pole); ca=(l1*l1+L2*L2-l2*l2)/(2*l1*L2); sa=np.sqrt(max(0,1-ca*ca))
-                kp=e*ca*l1+pole*sa*l1; an=e*L2
-                Rw[k,a]=align(Rw[k,a]@u,kp)@Rw[k,a]; Rw[k,b]=align(Rw[k,b]@v,an-kp)@Rw[k,b]
+        legik(Rw,hips,{sd:G1(P[:,gi('foot_'+q)]*s+[0,dy,0],1.5,axis=0,mode='nearest') if not loop else P[:,gi('foot_'+q)]*s+[0,dy,0] for sd,q in(('Left','l'),('Right','r'))},ni,rest)
         for i,n in enumerate(names):
             if n.startswith('Skirt'): Rw[:,i]=Rw[:,ni['Hips']]
         Rl=np.empty_like(Rw)
@@ -190,6 +275,7 @@ def retarget(J,H,names,par,rest,only=None):
         if nm=='Block':
             h=9; out['BlockHold']=dict(t=np.array([0,1.]),q=q[[h,h]],hips=hips[[h,h]],root=np.zeros((2,3)),loop=1,speed=0)
         out[nm]=dict(t=t,q=q,hips=hips,root=np.zeros((K,3)) if inpl else rr*s*[1,0,1],loop=loop,speed=float(np.linalg.norm(vel)*s) if inpl else 0)
+    reactions(out,names,par,rest,ni)
     return out
 class Writer:
     def __init__(s): s.b=bytearray(); s.v=[]; s.a=[]
