@@ -1,7 +1,7 @@
 extends Node3D
 # dev: godot --path game res://dev/sheet.tscn -- model clip:t,clip:t,... out.png yaw
 func _ready():
-	var a=OS.get_cmdline_user_args(); var mdl=a[0]; var items=a[1].split(","); var yaw=float(a[3])
+	var a=OS.get_cmdline_user_args(); var mdl=a[0]; var Z:=float(a[5]) if a.size()>5 else 1.0; var items=a[1].split(","); var yaw=float(a[3])
 	var env=WorldEnvironment.new(); var e=Environment.new(); e.background_mode=Environment.BG_COLOR; e.background_color=Color(.45,.47,.5); e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color=Color(.7,.75,.8); e.ambient_light_energy=.7; env.environment=e; add_child(env)
 	var l=DirectionalLight3D.new(); l.rotation_degrees=Vector3(-45,40,0); l.shadow_enabled=true; add_child(l)
 	var m=StandardMaterial3D.new(); m.albedo_texture=load("res://characters/%s_albedo.jpg"%mdl); m.normal_enabled=true; m.normal_texture=load("res://characters/%s_normal.png"%mdl)
@@ -19,6 +19,6 @@ func _ready():
 		var ba=BoneAttachment3D.new(); ba.bone_name="RightHand"; sk.add_child(ba); ba.add_child(w); w.position=Vector3(-.08,-.03,.45)
 		i+=1
 	var rows=ceil(n/float(cols)); var c=Camera3D.new(); c.projection=1; c.size=rows*2.4; add_child(c); c.position=Vector3((min(n,cols)-1)*1.1,-(rows-1)*1.2+1.0,20); c.current=true
-	get_window().size=Vector2i(int(min(n,cols)*2.2*170),int(rows*2.4*170))
+	get_window().size=Vector2i(int(min(n,cols)*2.2*170*Z),int(rows*2.4*170*Z))
 	for k in 6: await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(a[2]); get_tree().quit()

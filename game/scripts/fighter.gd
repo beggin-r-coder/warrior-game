@@ -34,6 +34,7 @@ var vy := 0.0
 var grounded := true
 var tscale := 1.0
 var hitstop := 0.0
+var poise := 0.0                 # share of the fighting stance kept while idle
 var combat := 0.0                # relaxed idle <-> fighting stance
 var guard := 0.0
 var guarding := false
@@ -373,7 +374,7 @@ func _animate(dt: float) -> void:
 	tree.set("parameters/move/blend_amount", side)
 	tree.set("parameters/move_ts/scale", freq)
 	tree.set("parameters/loco/blend_amount", 1.0 if _moving else 0.0)
-	tree.set("parameters/idle/blend_amount", smoothstep(0, 1, combat))
+	tree.set("parameters/idle/blend_amount", lerpf(poise, 1.0, smoothstep(0, 1, combat)))
 	tree.set("parameters/carry/blend_amount", combat * (1.0 - smoothstep(1.9, 3.2, s)) * (.8 if _moving else 0.0))
 	guard = move_toward(guard, 1.0 if guarding else 0.0, dt * 8.0)
 	tree.set("parameters/guard/blend_amount", smoothstep(0, 1, guard) * .92)

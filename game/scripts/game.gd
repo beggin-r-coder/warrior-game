@@ -6,7 +6,7 @@ var raiders: Array[Raider] = []
 var tokens: Array = []
 var cam: Camera3D
 var cam_yaw := 0.0
-var cam_pitch := .24
+var cam_pitch := .28
 var cam_pos := Vector3.ZERO
 var cam_look := Vector3.ZERO
 var cam_dist := 4.6
@@ -50,7 +50,7 @@ func _ready() -> void:
 	ms.loop_mode = AudioStreamWAV.LOOP_FORWARD; ms.loop_end = int(ms.get_length() * ms.mix_rate); mu.stream = ms; mu.volume_db = -11; add_child(mu); mu.play()
 	_build_fx()
 	prince = Prince.new(); prince.game = self; prince.position = Vector3(0, 0, 4); prince.yaw = PI; add_child(prince)
-	cam = Camera3D.new(); cam.fov = 46; cam.far = 260; add_child(cam)
+	cam = Camera3D.new(); cam.fov = 48; cam.far = 260; add_child(cam)
 	cam_pos = Vector3(0, 2.4, 9); cam_look = prince.position + Vector3.UP * 1.3
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud)
 	if "nohud" in OS.get_cmdline_user_args(): hud.visible = false
@@ -225,12 +225,12 @@ func _camera(dt: float) -> void:
 	var p := prince.position
 	var mid := p
 	var t := prince.target
-	var dist := 3.9
+	var dist := 4.25
 	if t:
 		var to := t.position - p; to.y = 0
 		var d := to.length()
 		if d < 8.0:
-			mid = p.lerp(t.position, .22 * clampf(1.6 - d / 8.0, 0, 1)); dist = 3.6 + d * .22 + .2 * raiders.size()
+			mid = p.lerp(t.position, .22 * clampf(1.6 - d / 8.0, 0, 1)); dist = 3.95 + d * .24 + .22 * raiders.size()
 		if cam_idle > 1.2 and d > .8 and d < 9.0:
 			# drift so that the enemy sits ahead of the player, slightly off axis
 			var want := atan2(-to.x, -to.z)
@@ -240,7 +240,7 @@ func _camera(dt: float) -> void:
 		cam_yaw += angle_difference(cam_yaw, atan2(-prince.vel.x, -prince.vel.z)) * (1.0 - exp(-.7 * dt))
 	mid.y = maxf(p.y * .5, 0.0)
 	cam_dist = lerpf(cam_dist, dist, 1.0 - exp(-3.0 * dt))
-	cam_look = cam_look.lerp(mid + Vector3.UP * 1.05, 1.0 - exp(-11.0 * dt))
+	cam_look = cam_look.lerp(mid + Vector3.UP * 1.0, 1.0 - exp(-11.0 * dt))
 	var b := Basis(Vector3.UP, cam_yaw) * Basis(Vector3.RIGHT, -cam_pitch)
 	var c := cam_look + b * Vector3(.25, 0, cam_dist)
 	var h := Vector2(c.x, c.z)
@@ -253,7 +253,7 @@ func _camera(dt: float) -> void:
 	var s := trauma * trauma
 	cam.rotation += Vector3(sin(_t * 71.0) * .03, sin(_t * 83.0 + 1.0) * .03, sin(_t * 59.0 + 2.0) * .045) * s
 	var sp := prince.planar_speed()
-	cam.fov = lerpf(cam.fov, 44.0 + clampf(sp - 5.0, 0, 3) * 3.0 - (7.0 if slow_t > 0.0 else 0.0) + sands_k * 6.0, 1.0 - exp(-7.0 * dt))
+	cam.fov = lerpf(cam.fov, 48.0 + clampf(sp - 5.0, 0, 3) * 3.0 - (7.0 if slow_t > 0.0 else 0.0) + sands_k * 6.0, 1.0 - exp(-7.0 * dt))
 
 # ------------------------------------------------------------------ audio + fx
 func sfx(n: String, at: Vector3, vol := 1.0) -> void:

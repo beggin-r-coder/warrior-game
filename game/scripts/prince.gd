@@ -39,7 +39,7 @@ var vault_to := Vector3.ZERO
 var down_t := 0.0
 
 func _init() -> void:
-	model = "prince"; weapon_scene = "res://weapons/prince_weapon.tscn"; max_hp = 120.0; hp = 120.0
+	model = "prince"; weapon_scene = "res://weapons/prince_weapon.tscn"; poise = .5; max_hp = 120.0; hp = 120.0
 
 func press(a: String) -> void:
 	buffer = a; buffer_t = .32

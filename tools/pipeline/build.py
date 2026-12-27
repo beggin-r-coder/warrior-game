@@ -72,6 +72,32 @@ def ray_hits(O,D,L,tris):  # any hit t in (eps,L) ; chunked moller-trumbore
         q=o-a; u=(q*h).sum(-1)*inv; r=np.cross(q,e1[None]); v=(d*r).sum(-1)*inv; t=(e2*r).sum(-1)*inv
         out[s:s+64]=((u>=0)&(v>=0)&(u+v<=1)&(t>.004)&(t<L[s:s+64,None])).sum(1)
     return out
+ss=lambda x:(lambda u:u*u*(3-2*u))(np.clip(x,0,1))
+BUILD={'warrior':dict(chest=.13,arm=.14,neck=.07,leg=.955,pivot=.114,pad=.6),'enemy1':dict(chest=.04,arm=.05,neck=.0,leg=.98,pivot=.114,pad=.5)}
+def physique(name,C,J,wt,skp):
+    """Shoulders. The transferred pivot sits on top of the arm, so a lowered arm swings into the ribs and drags the
+    shoulder plate down with it. Put it on the arm's axis, further out, and let the plate ride on the collar bone.
+    Then a sturdier build: broader chest and arms, slightly shorter legs."""
+    b=BUILD[name]; wt=wt.copy(); xs=np.arange(.13,.40,.01); cy={}
+    for sd,g in(('Left',1),('Right',-1)):
+        c=[]
+        for x in xs:
+            m=(np.abs(C[:,0]*g-x)<.008)&(C[:,1]>.68); q=C[m]; q=q[np.abs(q[:,1]-np.median(q[:,1]))<.06]; c.append((q[:,1:].min(0)+q[:,1:].max(0))/2)
+        c=np.array(c); bare=c[(xs>.17)&(xs<.2)].mean(0); c[xs<.17]=bare; cy[g]=c
+        a,cl=ix[sd+'Arm'],ix[sd+'Shoulder']; print('  pivot',sd,J[a].round(3),'->',np.r_[g*b['pivot'],bare].round(3))
+        J[a]=[g*b['pivot'],bare[0]+.004,bare[1]]
+        up=C[:,1]-bare[0]; k=b['pad']*ss((up-.012)/.02)*ss((.195-C[:,0]*g)/.02)*(C[:,0]*g>0)
+        mv=wt[:,a]*k; wt[:,a]-=mv; wt[:,cl]+=mv
+    def shape(P):
+        P=np.array(P,float); g=np.where(P[:,0]>=0,1,-1); x=np.abs(P[:,0]); y=P[:,1].copy()
+        k=b['chest']*ss((y-.58)/.13)*(1-ss((y-.80)/.055))+b['neck']*ss((y-.80)/.055)*(1-ss((y-.87)/.03))
+        f=b['arm']*ss((x-.12)/.04)*(1-ss((x-.33)/.05))*(y>.66)
+        for i,sg in((1,1),(2,1)):
+            ctr=np.where(g>0,np.interp(x,xs,cy[1][:,i-1]),np.interp(x,xs,cy[-1][:,i-1])); P[:,i]+=(P[:,i]-ctr)*f
+        arm=ss((x-.10)/.03); k=k*(1-arm)+b['chest']*arm*(y>.66)
+        P[:,0]=g*(x+k*np.minimum(x,.115)); P[:,2]*=1+.5*k*(1-arm)
+        l=b['leg']; P[:,1]=np.where(P[:,1]<.48,P[:,1]*l,P[:,1]-.48*(1-l)); return P
+    return shape(C),shape(J),wt,list(shape(np.array(skp)))
 PAN={'SkirtF':0,'SkirtL':90,'SkirtB':180,'SkirtR':-90}
 def skirt(C,tv,wt,J,A,ytop,ybot):
     hipl=['LeftUpLeg','RightUpLeg']; c=(J[ix[hipl[0]]]+J[ix[hipl[1]]])/2
@@ -323,7 +349,7 @@ for name,out,H,yt,yb in(('warrior','prince',1.80,.505,.345),('enemy1','raider',1
     for n in('LeftArm','LeftForeArm','LeftHand','LeftLeg','LeftFoot','RightHand','RightFoot','Head'): print('  ',n,sJ[ix[n]].round(3),J[ix[n]].round(3))
     wt=transfer(C,N,J); A=adj(len(C),tv)
     for _ in range(2): wt=.5*wt+.5*(A@wt)
-    sk,skw,skp=skirt(C,tv,wt,J,A,yt,yb)
+    sk,skw,skp=skirt(C,tv,wt,J,A,yt,yb); C,J,wt,skp=physique(name,C,J,wt,skp)
     names=['Root']+[sn[i] for i in keep]; order=['Root']; 
     def go(n):
         order.append(n); [go(m) for m in names if m!='Root' and sP[ix[m]]==ix[n]]

@@ -11,6 +11,6 @@ Turns the Tripo exports into the game-ready `game/characters/*.glb`. Needs `pip 
    (github.com/una-dinosauria/cmu-mocap), `accad/` and `pxcmu/` from github.com/fr4j4/pixel-series-mocap, and
    `style100/` from that repo's `clips-100style-v1` release. `mocap.py` reads both formats, `bake.py` retargets
    (calibration, foot locking, root motion), `clips.py` picks the takes, cuts loops and shapes the sword arcs.
-4. `build.py WORK/work OUT` fits the skeleton to each mesh, transfers skin weights, adds skirt bones,
+4. `build.py WORK/work OUT` fits the skeleton to each mesh, transfers skin weights, corrects shoulders and build (`physique()`), adds skirt bones,
    bakes the clips (root motion on `Root`) and writes the GLBs.
 5. `sfx.py OUT` and `tex.py OUT` synthesise the audio and the floor / wall textures.
