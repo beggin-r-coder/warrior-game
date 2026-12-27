@@ -98,8 +98,31 @@ def physique(name,C,J,wt,skp):
         P[:,0]=g*(x+k*np.minimum(x,.115)); P[:,2]*=1+.5*k*(1-arm)
         l=b['leg']; P[:,1]=np.where(P[:,1]<.48,P[:,1]*l,P[:,1]-.48*(1-l)); return P
     return shape(C),shape(J),wt,list(shape(np.array(skp)))
+def hero(C,J,wt,part,tv):
+    """The auto-rig puts the shoulder pivots on top of the arms; move them onto the arm axis. Rigid gear stays rigid:
+    shoulder plates ride on the collar bone, the breastplate ignores the arms, boots ignore the other leg."""
+    wt=wt.copy()
+    for sd,g,arm in(('Left',1,9),('Right',-1,4)):
+        q=C[(part==arm)&(np.abs(C[:,0]*g-.18)<.015)][:,1:]; m=(q.min(0)+q.max(0))/2; a,f,c=ix[sd+'Arm'],ix[sd+'ForeArm'],ix[sd+'Shoulder']
+        print('  pivot',sd,J[a].round(3),'->',[g*.110,*m.round(3)]); J[a]=[g*.110,m[0]+.004,m[1]]
+        t=part==2; mv=wt[t][:,a]*.7+wt[t][:,f]; wt[t,a]*=.3; wt[t,f]=0; wt[t,c]+=mv
+    for p,o in((6,'Right'),(7,'Left')):
+        t=part==p
+        for b in('UpLeg','Leg','Foot','ToeBase','Toe_End'): wt[t,ix[('Left' if o=='Right' else 'Right')+b]]+=wt[t,ix[o+b]]; wt[t,ix[o+b]]=0
+    # parts are separate shells: along every seam both sides must move as one, or the body gapes when it bends
+    old=wt.copy()
+    for a,b,R in((2,1,.030),(0,2,.022),(4,8,.022),(9,5,.022),(8,10,.016),(5,11,.016),(3,7,.025),(3,6,.025),(4,2,.014),(9,2,.014)):
+        for x,y in((a,b),(b,a)):
+            vx,vy=np.where(part==x)[0],np.where(part==y)[0]; d,i=cKDTree(C[vy]).query(C[vx],k=6); t=.5*ss(1-d[:,0]/R)
+            if y==2 or x==2 and y in(4,9): t=np.where((C[vx,1]>.80)&(np.abs(C[vx,0])>.05),0,t)   # shoulder plates float over the arm
+            f=1/(d+1e-3); f/=f.sum(1,keepdims=True); wt[vx]=(1-t)[:,None]*wt[vx]+t[:,None]*(old[vy[i]]*f[...,None]).sum(1)
+    # the trousers are cut open under the skirt: keep that rim tucked to the pelvis when a thigh comes up
+    _,u=np.unique(C.round(6),axis=0,return_inverse=True); u=u.ravel(); q=u[tv[part[tv[:,0]]==3]]; e,n=np.unique(np.sort(np.concatenate([q[:,[0,1]],q[:,[1,2]],q[:,[2,0]]]),1),axis=0,return_counts=True)
+    rim=np.isin(u,e[n==1])&(C[:,1]>.33); v=np.where(part==3)[0]; d,_=cKDTree(C[rim]).query(C[v]); t=ss(1.15-d/.075)[:,None]; h=np.zeros(wt.shape[1]); h[ix['Hips']]=1
+    wt[v]=wt[v]*(1-t)+h*t
+    return J,wt/wt.sum(1,keepdims=True)
 PAN={'SkirtF':0,'SkirtL':90,'SkirtB':180,'SkirtR':-90}
-def skirt(C,tv,wt,J,A,ytop,ybot):
+def skirt(C,tv,wt,J,A,ytop,ybot,cloth=None):
     hipl=['LeftUpLeg','RightUpLeg']; c=(J[ix[hipl[0]]]+J[ix[hipl[1]]])/2
     cand=np.where((C[:,1]<ytop)&(C[:,1]>ybot)&(np.abs(C[:,0])<.2))[0]
     axp=[]; 
@@ -113,6 +136,7 @@ def skirt(C,tv,wt,J,A,ytop,ybot):
     # strictly between the legs in front/behind is always cloth
     for _ in range(6): sk=(A@sk)*.7+sk*.3
     sk=np.clip((sk-.35)/.3,0,1); sk[(C[:,1]<ybot)]=0
+    if cloth is not None: sk=cloth.astype(float)   # segmented model: no guessing
     f=np.clip((ytop-C[:,1])/.05,0,1); f=f*f*(3-2*f); sk*=f
     ang=np.degrees(np.arctan2(C[:,0]-c[0],C[:,2]-c[2])*1.0)
     ex=[]
@@ -340,16 +364,23 @@ def finish():
     js=json.dumps(j,separators=(',',':')).encode(); js+=b' '*(-len(js)%4); w.b+=b'\0'*(-len(w.b)%4)
     open(f'{OUT}/{out}.glb','wb').write(struct.pack('<III',0x46546C67,2,28+len(js)+len(w.b))+struct.pack('<II',len(js),0x4E4F534A)+js+struct.pack('<II',len(w.b),0x004E4942)+bytes(w.b))
 
-for name,out,H,yt,yb in(('warrior','prince',1.80,.505,.345),('enemy1','raider',1.92,.50,.30)):
+for name,out,H,yt,yb in(('persian','prince',1.80/.98,.525,.31),('enemy1','raider',1.92,.50,.30)):
     cache=f'{W}/geo_{out}.pkl'
     if os.path.exists(cache):
         J,names,base,par,rest,w,att,idx,sk_ibm,nodes,nb=pickle.load(open(cache,'rb')); finish(); continue
     M=np.load(f'{W}/{name}.npz'); C=M['co'].astype(float); N=M['no'].astype(float); tv=M['lv'][M['tri']].reshape(-1,3); print(name)
-    J=fit(C,name)
+    own='W' in M.files   # segmented hero: his own joints and skin weights
+    if own:
+        mn=[str(x) for x in M['names']]; o=[mn.index(n) if n in mn else 0 for n in sn]; J=M['J'][o].astype(float); wt=M['W'][:,o]*np.array([n in mn for n in sn]); part=M['part']
+    else: J=fit(C,name)
     for n in('LeftArm','LeftForeArm','LeftHand','LeftLeg','LeftFoot','RightHand','RightFoot','Head'): print('  ',n,sJ[ix[n]].round(3),J[ix[n]].round(3))
-    wt=transfer(C,N,J); A=adj(len(C),tv)
-    for _ in range(2): wt=.5*wt+.5*(A@wt)
-    sk,skw,skp=skirt(C,tv,wt,J,A,yt,yb); C,J,wt,skp=physique(name,C,J,wt,skp)
+    A=adj(len(C),tv)
+    if own:
+        sk,skw,skp=skirt(C,tv,wt,J,A,yt,yb,part==1); J,wt=hero(C,J,wt,part,tv)
+    else:
+        wt=transfer(C,N,J)
+        for _ in range(2): wt=.5*wt+.5*(A@wt)
+        sk,skw,skp=skirt(C,tv,wt,J,A,yt,yb); C,J,wt,skp=physique(name,C,J,wt,skp)
     names=['Root']+[sn[i] for i in keep]; order=['Root']; 
     def go(n):
         order.append(n); [go(m) for m in names if m!='Root' and sP[ix[m]]==ix[n]]

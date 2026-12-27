@@ -15,6 +15,7 @@ func _ready():
 	ev(0, Vector2(200, 410), false); await wait(90); ck("stick releases", p.stick == Vector2.ZERO)
 	ev(2, h.btn.block[0], true); await wait(8); ck("block holds", p.guarding); ev(2, h.btn.block[0], false); await wait(3); ck("block releases", not p.guarding)
 	var y = g.cam_yaw; ev(3, Vector2(900, 300), true); drag(3, Vector2(1000, 300), Vector2(100, 0)); await wait(2); ck("camera drag", absf(g.cam_yaw - y) > .3); ev(3, Vector2(1000, 300), false)
+	for r in g.raiders: r.process_mode = Node.PROCESS_MODE_DISABLED   # or he may knock the prince down just before the jump
 	ev(4, h.btn.dodge[0], true); await wait(3); ck("dodge", p.act.get("name", "") == "ROLL"); ev(4, h.btn.dodge[0], false)
 	await wait(90); ev(5, h.btn.jump[0], true); await wait(12); ck("jump", p.position.y > .4 or p.act.get("name", "") == "VAULT"); ev(5, h.btn.jump[0], false)
 	await wait(90); ev(6, h.btn.sands[0], true); await wait(20); ck("sands slows world, not prince", Engine.time_scale < .5 and p.tscale > 1.5)
