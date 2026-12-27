@@ -9,6 +9,8 @@ const BONES := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShould
 	"RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
 	"RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"]
 const MAX_V := 14.0
+## Settling speed per bone: legs and hips arrive first, then the spine, the arms last.
+const PACE := [1.0, .95, .9, .85, .8, .8, .78, .72, .68, .66, .78, .74, .7, .7, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1]
 
 var step := 0.0
 var yaw := 0.0
@@ -59,7 +61,7 @@ func _process_modification() -> void:
 	if not _ready_: _hl = 0.0       # nothing on screen yet to blend from
 	var start := _hl > 0.0 and _ready_ and dt > 0.0
 	if start:
-		_y = 2.7725887 / _hl * .5; _life = _hl * 9.0; _hl = 0.0
+		_y = 2.7725887 / _hl * .5; _life = _hl * 13.0; _hl = 0.0
 	var active := start or _life > 0.0
 	_life -= dt
 	var e := exp(-_y * dt)
@@ -69,15 +71,17 @@ func _process_modification() -> void:
 		if i == 0: t = yq * t
 		var o := t
 		if active:
+			var y: float = _y * PACE[i]
+			var eb := exp(-y * dt)
 			if start:
 				_off[i] = _log(_out[i] * t.inverse())
 				_ov[i] = _vel[i]
 			elif _second and dt > .001:      # now the new clip's own velocity is known
 				_ov[i] = (_ov[i] - (_log(t * _tgt[i].inverse()) * inv).limit_length(MAX_V)).limit_length(MAX_V)
 			var x := _off[i]
-			var j := _ov[i] + x * _y
-			x = (x + j * dt) * e
-			_ov[i] = (_ov[i] - j * _y * dt) * e
+			var j := _ov[i] + x * y
+			x = (x + j * dt) * eb
+			_ov[i] = (_ov[i] - j * y * dt) * eb
 			_off[i] = x
 			o = _exp(x) * t
 			sk.set_bone_pose_rotation(_id[i], (yq.inverse() * o) if i == 0 else o)

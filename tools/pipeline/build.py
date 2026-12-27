@@ -7,7 +7,7 @@ from scipy.ndimage import gaussian_filter1d as G1
 import sys,json,struct,os,pickle; W,OUT=sys.argv[1:3]; sys.path.insert(0,W)
 import numpy as np
 from glb import Glb
-import clips
+import clips,anatomy
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rot
 FPS=60
@@ -279,7 +279,7 @@ def sample2(g,cl):
         P=P+(out[1][-1:,ri:ri+1]-P[:1,ri:ri+1])*[1,0,1]; out=[np.concatenate([out[0],R[1:]]),np.concatenate([out[1],P[1:]]),np.concatenate([out[2],out[2][-1]+t[1:]])]
     return out
 def retarget(J,H,names,par,rest,only=None):
-    out={}; g1=UAL[1]; A=restalign(g1,J)
+    out_name=globals()['out']; out={}; g1=UAL[1]; A=restalign(g1,J)
     th=lambda P,a:np.linalg.norm
     src_leg=g1.rest_pos[g1.names.index('thigh_l')][1]-g1.rest_pos[g1.names.index('foot_l')][1]
     tl=(J[ix['LeftUpLeg']][1]-J[ix['LeftFoot']][1])*H; s=tl/src_leg; dy=J[ix['LeftFoot']][1]*H-s*g1.rest_pos[g1.names.index('foot_l')][1]
@@ -296,7 +296,7 @@ def retarget(J,H,names,par,rest,only=None):
         if n.startswith('LeftHand') and n!='LeftHand':
             pn=names[par[ni[n]]]; w=lambda m:RL[0,gi1(MAP[m])]@g1.rest_rot[gi1(MAP[m])].T@A[m]
             left[n]=w(pn).T@w(n)
-    pickle.dump((J,names,None,par,rest),open(f'{W}/rig.pkl','wb')); out.update(clips.for_build(f'{W}/rig.pkl',H,{**grip,**left}))
+    pickle.dump((J,names,None,par,rest),open(f'{W}/rig_{out_name}.pkl','wb')); out.update(clips.for_build(f'{W}/rig_{out_name}.pkl',H,{**grip,**left}))
     for c in CLIPS:
         nm,gk,cl,loop,inpl=c; g=UAL[gk]; gi=g.names.index; R,P,t=sample2(g,cl); K=len(t)
         root=P[:,gi('root')].copy(); vel=(root[-1]-root[0])/t[-1]; rr=root-root[0]
@@ -330,6 +330,8 @@ def retarget(J,H,names,par,rest,only=None):
             h=9; out['BlockHold']=dict(t=np.array([0,1.]),q=q[[h,h]],hips=hips[[h,h]],root=np.zeros((2,3)),loop=1,speed=0)
         out[nm]=dict(t=t,q=q,hips=hips,root=np.zeros((K,3)) if inpl else rr*s*[1,0,1],loop=loop,speed=float(np.linalg.norm(vel)*s) if inpl else 0)
     reactions(out,names,par,rest,ni)
+    for k in out: anatomy.fix(out[k],names,par,rest)
+    print('  worst pronation',sorted(((round(a['pron'+s]),k,s) for k,a in out.items() for s in('Left','Right')),reverse=True)[:6])
     return out
 class Writer:
     def __init__(s): s.b=bytearray(); s.v=[]; s.a=[]
@@ -351,7 +353,7 @@ def finish():
             smp.append({'input':ti,'output':w.add(val.astype('<f4'),ty,5126),'interpolation':'LINEAR'}); ch.append({'sampler':len(smp)-1,'target':{'node':node,'path':path}})
         tr(0,'translation',a['root'],'VEC3'); tr(names.index('Hips'),'translation',a['hips']-rest[0],'VEC3')
         for i,n in enumerate(names):
-            if n!='Root' and not n.startswith('Skirt'): tr(i,'rotation',a['q'][:,i],'VEC4')
+            if n!='Root' and not n.startswith('Skirt') and n not in anatomy.TW: tr(i,'rotation',a['q'][:,i],'VEC4')
         anims.append({'name':nm+('-loop' if a['loop'] else ''),'samplers':smp,'channels':ch})
         # weapon tip speed profile for hit windows
         K=len(a['t']); Rw=[None]*len(names); Pw=[None]*len(names)
@@ -369,6 +371,7 @@ def finish():
     open(f'{OUT}/{out}.glb','wb').write(struct.pack('<III',0x46546C67,2,28+len(js)+len(w.b))+struct.pack('<II',len(js),0x4E4F534A)+js+struct.pack('<II',len(w.b),0x004E4942)+bytes(w.b))
 
 for name,out,H,yt,yb in(('persian','prince',1.80/.98,.525,.31),('enemy1','raider',1.92,.50,.30)):
+    if len(sys.argv)>3 and sys.argv[3]!=out: continue   # optional third argument: build one character only
     cache=f'{W}/geo_{out}.pkl'
     if os.path.exists(cache):
         J,names,base,par,rest,w,att,idx,sk_ibm,nodes,nb=pickle.load(open(cache,'rb')); finish(); continue
@@ -388,16 +391,20 @@ for name,out,H,yt,yb in(('persian','prince',1.80/.98,.525,.31),('enemy1','raider
     names=['Root']+[sn[i] for i in keep]; order=['Root']; 
     def go(n):
         order.append(n); [go(m) for m in names if m!='Root' and sP[ix[m]]==ix[n]]
-    go('Hips'); base=order[:]; names=base+[f'Skirt{a}_{b}' for a in range(COL) for b in range(ROW)]
+    go('Hips'); base=order[:]; names=base+[f'Skirt{a}_{b}' for a in range(COL) for b in range(ROW)]+anatomy.TW
     par=[-1]+[names.index(sn[sP[ix[n]]]) if sP[ix[n]]>=0 and sn[sP[ix[n]]] in names else 0 for n in base[1:]]
-    par+=[names.index('Hips')]*(COL*ROW)
-    rest=np.array([[0,0,0.]]+[J[ix[n]] for n in base[1:]]+skp)*H
+    par+=[names.index('Hips')]*(COL*ROW)+[names.index(n[:-3]) for n in anatomy.TW]
+    rest=np.array([[0,0,0.]]+[J[ix[n]] for n in base[1:]]+skp+[J[ix[n[:-3]]] for n in anatomy.TW])*H
     full=np.zeros((len(C),len(names)))
     for i,n in enumerate(sn):
         m=n
         while m not in names: m=sn[sP[ix[m]]] if sP[ix[m]]>=0 else 'Hips'
         full[:,names.index(m)]+=wt[:,i]
-    full*=(1-sk)[:,None]; full[:,len(base):]+=skw*sk[:,None]
+    full*=(1-sk)[:,None]; full[:,len(base):len(base)+COL*ROW]+=skw*sk[:,None]
+    # roll of the arm bones fades in along the limb: Tw0 none, Tw1 half, the bone itself all of it
+    for n,e in(('LeftArm','LeftForeArm'),('RightArm','RightForeArm'),('LeftForeArm','LeftHand'),('RightForeArm','RightHand')):
+        a,b=J[ix[n]],J[ix[e]]; t=np.clip(((C-a)@(b-a)/((b-a)@(b-a))-.04)/.84,0,1)*2; i=names.index(n); W0=full[:,i].copy(); f=np.clip(t,0,1),np.clip(t-1,0,1)
+        full[:,names.index(n+'Tw0')]=W0*(1-f[0]); full[:,names.index(n+'Tw1')]=W0*(f[0]-f[1]); full[:,i]=W0*f[1]
     ji=np.argsort(-full,1)[:,:4]; jw=np.take_along_axis(full,ji,1); jw/=jw.sum(1,keepdims=True)
     # unify corners by (vertex,uv)
     lv=M['lv'][M['tri']]; uv=M['uv'][M['tri']]; key=np.concatenate([lv[:,None].astype(np.float64),np.round(uv.astype(np.float64),5)],1)

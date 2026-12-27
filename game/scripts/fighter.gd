@@ -6,7 +6,7 @@ class_name Fighter extends Node3D
 const UPPER := ["Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
 const ARMS := ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
 ## Captured gaits: (metres per stride, natural speed), printed by tools/pipeline/build.py for the prince.
-const GAIT := {"Walk": Vector2(1.416, 1.118), "Stride": Vector2(1.645, 1.631), "Run": Vector2(2.993, 4.49), "Back": Vector2(1.038, .848), "Side": Vector2(.773, 1.205)}
+const GAIT := {"Walk": Vector2(1.448, 1.143), "Stride": Vector2(1.682, 1.668), "Run": Vector2(2.954, 4.544), "Back": Vector2(1.062, .867), "Side": Vector2(.79, 1.231)}
 const FINGERS := ["Thumb", "Index", "Middle", "Ring", "Pinky"]
 const GRAVITY := 18.0
 
@@ -34,6 +34,7 @@ var vy := 0.0
 var grounded := true
 var tscale := 1.0
 var hitstop := 0.0
+var effort := 0.0                # out of breath: grows with fighting and running
 var poise := 0.0                 # share of the fighting stance kept while idle
 var combat := 0.0                # relaxed idle <-> fighting stance
 var guard := 0.0
@@ -86,6 +87,7 @@ func _ready() -> void:
 	fx = BodyFX.new(); skel.add_child(fx); fx.setup(skel)
 	feet = Feet.new(); skel.add_child(feet); feet.setup(skel)
 	cloth = Cloth.new(); skel.add_child(cloth); cloth.setup(skel, leg_r)
+	var tw := Twist.new(); skel.add_child(tw); tw.setup(skel)
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = "RightHand"
 	skel.add_child(ba)
@@ -119,7 +121,8 @@ func _build_tree() -> void:
 	a.call("back", "Back"); a.call("side_l", "SideL"); a.call("side_r", "SideR")
 	mix.call("fb", "fwd", "back", true); mix.call("lr", "side_l", "side_r", true); mix.call("move", "fb", "lr", true)
 	t.add_node("move_ts", AnimationNodeTimeScale.new()); t.connect_node("move_ts", 0, "move")
-	mix.call("loco", "idle", "move_ts", false)
+	t.add_node("move_seek", AnimationNodeTimeSeek.new()); t.connect_node("move_seek", 0, "move_ts")
+	mix.call("loco", "idle", "move_seek", false)
 	t.add_node("carry", _upper_blend(ARMS)); t.connect_node("carry", 0, "loco"); t.connect_node("carry", 1, "carry_a")
 	t.add_node("guard", _upper_blend(UPPER)); t.connect_node("guard", 0, "carry"); t.connect_node("guard", 1, "guard_a")
 	a.call("clip", "Idle")
@@ -292,6 +295,9 @@ func _run_action(dt: float) -> void:
 		for i in a.hits.size():
 			var h: Array = a.hits[i]
 			if act_t >= h[0] - .06 and act_t <= h[1] + .03: on = true
+			if act_t >= h[0] and t0 < h[0]:
+				fx.sink(.75 if h[3] == "light" else 1.25)          # the strike is driven from the legs
+				effort = minf(effort + (.07 if h[3] == "light" else .14), 1.0)
 			if act_t >= h[0] and t0 < h[1]: _strike(i, h)
 			if act_t >= h[0] - .05 and t0 < h[0] - .05 or (t0 == a.get("from", 0.0) and h[0] - .05 <= t0 and act_age <= dt):
 				game.sfx("swing%d" % (2 if h[3] != "light" else randi() % 2), position, .9)
@@ -333,7 +339,16 @@ func _integrate(dt: float) -> void:
 	rotation.y = yaw
 
 func on_land() -> void:
-	pass
+	fx.sink(2.2)
+
+## Whoever the head should follow.
+func watched() -> Fighter:
+	return act_target if busy() and is_instance_valid(act_target) else null
+
+## Drop into the run cycle with the left foot forward, where the captured starts end.
+func sync_stride() -> void:
+	tree.set("parameters/move_seek/seek_request", 0.0)
+	_phase = 0.0; _last_foot = 0
 
 func planar_speed() -> float:
 	return Vector2(vel.x, vel.z).length()
@@ -360,9 +375,19 @@ func _animate(dt: float) -> void:
 	else: fs = lerpf(g1.x, g2.x, clampf((s - g1.y) / (g2.y - g1.y), 0, 1))
 	var step_v := Vector2(GAIT.Side.x * side * signf(_dir.x), (fs if back < .5 else -GAIT.Back.x) * (1.0 - side))
 	fx.warp = clampf(angle_difference(atan2(step_v.x, step_v.y), ang), -1.2, 1.2) if act.is_empty() and sp > .3 else 0.0
-	fx.local_vel = (vel + push).rotated(Vector3.UP, -yaw)
+	fx.velocity = _body_v + push; fx.facing = yaw
 	fx.step = dt
-	fx.level = .9 if act.is_empty() and not dead else 0.0
+	var firm: bool = not dead and (act.is_empty() or act.get("plant", true))      # on his feet, not tumbling
+	fx.drive = (.8 if act.is_empty() else 1.0) if firm else .2
+	fx.level = (.9 if act.is_empty() or act.get("run", false) else .5) if firm else 0.0
+	fx.look = 0.0; fx.look_w = 0.0
+	var foe := watched()
+	if foe and firm and position.distance_to(foe.position) < 8.0:
+		fx.look = angle_difference(yaw, yaw_to(foe.position))
+		fx.look_w = (1.0 - smoothstep(1.7, 2.3, absf(fx.look))) * (.85 if act.is_empty() else .6)
+	effort = clampf(effort + ((.09 if sp > 3.0 else -.10) if act.is_empty() or act.get("run", false) else 0.0) * dt, 0.0, 1.0)
+	fx.effort = effort
+	fx.calm = 1.0 if act.is_empty() and not _moving and not guarding else 0.0
 	var freq := minf(s / maxf(step_v.length(), .5), 2.3)
 	# setting off and coming to rest are switches too, smoothed by Inertia
 	var fam := 0 if side < .02 else (1 if _dir.x > 0.0 else 2)
@@ -391,7 +416,7 @@ func _animate(dt: float) -> void:
 	var acc := (vel - _pv) / maxf(dt, .001); _pv = vel
 	accel_s = accel_s.lerp(acc.rotated(Vector3.UP, -yaw).limit_length(22), 1.0 - exp(-6.0 * dt))
 	var fr := 1.0 if act.is_empty() else 0.0
-	fx.lean = fx.lean.lerp(Vector2(accel_s.z * .008 + smoothstep(4.4, 5.8, s) * .1, -accel_s.x * .011) * fr, 1.0 - exp(-8.0 * dt))
+	fx.lean = fx.lean.lerp(Vector2(accel_s.z * .008 + smoothstep(4.4, 5.8, s) * .035, -accel_s.x * .011) * fr, 1.0 - exp(-8.0 * dt))
 	tree.advance(dt)
 	# footsteps from the phase locked cycle
 	if act.is_empty() and grounded and s > .6:
@@ -400,6 +425,7 @@ func _animate(dt: float) -> void:
 		if foot != _last_foot:
 			_last_foot = foot
 			game.footstep(position + fwd * .1, s)
+			fx.sink(minf(s * .06, .32))
 var _pv := Vector3.ZERO
 
 # ---------------------------------------------------------------- reactions

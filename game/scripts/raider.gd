@@ -41,6 +41,9 @@ func on_vaulted(by: Fighter) -> void:
 	play({clip = "Stagger", to = 1.28, spd = 1.0, hl = .1, out = .13, name = "stagger"})
 	yaw = p; drop_token()
 
+func watched() -> Fighter:
+	return foe
+
 func drop_token() -> void:
 	if token: token = false; game.release_token(self)
 

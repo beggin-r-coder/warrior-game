@@ -12,6 +12,8 @@ CUT={
 'StopRun':('px:Male2_C2_RunToStand',1.05,2.15,dict(face='path')),
 'StopSprint':('cmu:127_05',.42,2.2,dict(face='path')),
 'Pivot':('px:Male1_C17_RunTurnAround',1.25,2.62,{}),
+'Start':('cmu:127_03',1.22,2.66,dict(face='path',rs=0)),
+'Launch':('px:Male1_C27_CrouchToRun',1.0,2.45,dict(face='path',rs=0)),
 'Fall':('cmu:90_18',.62,1.9,{}),
 'Taunt':('px:Male2_D11_ReadyToTaunt1ToReady',1.3,3.9,{}),
 }
@@ -19,7 +21,7 @@ LOOP={ # candidates for loop start / end windows
 'Idle':('px:Neutral_ID',(1,3),(8,11),dict(face='mean')),
 }
 GAIT={ # direction of travel (deg from facing), wanted strides
-'Walk':('px:Proud_FW',0,2),'Stride':(['px:Rushed_FW','px:Angry_FW','px:Rushed_FR','px:Angry_FR','px:Neutral_FR','px:Male2_B3_Walk'],0,2),'Run':('px:Male1_C03_Run',0,1),'Back':(['px:%s_%s'%(a,b) for a in('Rushed','Angry','Neutral','BentKnees','Heavyset') for b in('BW','BR')]+['px:Male1_C07_RunBack','px:Male1_B6_WalkBackwards'],180,2),
+'Walk':('px:Proud_FW',0,2),'Stride':(['px:Rushed_FW','px:Angry_FW','px:Rushed_FR','px:Angry_FR','px:Neutral_FR','px:Male2_B3_Walk'],0,2),'Run':('cmu:127_08',0,1),'Back':(['px:%s_%s'%(a,b) for a in('Rushed','Angry','Neutral','BentKnees','Heavyset') for b in('BW','BR')]+['px:Male1_C07_RunBack','px:Male1_B6_WalkBackwards'],180,2),
 'SideL':(['px:%s_%s'%(a,b) for a in('Rushed','Angry','Neutral','BentKnees','Heavyset','Cat','Proud','StartStop') for b in('SW','SR')],90,2),
 }
 def blade(r,Rw,h,o,t0,wr):
@@ -63,7 +65,7 @@ def loop(r,nm):
     src,A,B,o=LOOP[nm]; b=bake(r,src,A[0],B[1],**o); f=feat(r,b['R'],b['h']); a=range(0,int((A[1]-A[0])*60)); e=range(int((B[0]-A[0])*60),len(f)); D=np.linalg.norm(f[a][:,None]-f[e][None],axis=2); i,j=np.unravel_index(D.argmin(),D.shape); k0,k1=a[i],e[j]
     R,H=close(r,b['R'],b['h'],k0,k1); w=(np.arange(len(H))/(len(H)-1)); H+=((H[0]-H[-1])*[1,0,1])*w[:,None]; H-=H.mean(0)*[1,0,1]
     blade(r,R,H,{},0,28); print('  loop',nm,'seam',D.min().round(3),'len',(k1-k0)/60); return dict(R=R,h=H,root=np.zeros_like(H),con=None)
-PICK={}
+PICK={'Run':('cmu:127_08',True)}   # a driving run: 27 deg forward lean, full strides
 def gait(r,nm):
     src,ang,ns=GAIT[nm]
     if nm in PICK: return gait1(r,nm,*PICK[nm],ang,ns)

@@ -2,15 +2,15 @@ class_name Prince extends Fighter
 ## Player controller. All moves are data driven, see MOVES.
 
 const MOVES := {
-	"L1": {clip = "Slash1", to = 1.3, rate = [[0, 1.25], [.14, 1.25], [.17, .72], [.34, .9], [.5, 1.15]], hl = .05, hits = [[.17, .33, 10, "light"]], cancel = .35, free = .72, out = .14},
-	"L2": {clip = "Slash2", from = .02, to = 1.4, rate = [[0, 1.1], [.15, 1.0], [.18, .85], [.36, .95], [.55, 1.2]], hl = .05, hits = [[.18, .34, 11, "light"]], cancel = .4, free = .85, out = .14},
-	"L3": {clip = "Slash3", to = 1.7, rate = [[0, .95], [.4, 1.1], [.55, .9], [.8, 1.0], [1.0, 1.25]], hl = .055, hits = [[.08, .25, 7, "light"], [.55, .77, 20, "knock"]], cancel = .95, free = 1.2, out = .15},
+	"L1": {clip = "Slash1", to = 1.3, rate = [[0, 1.15], [.13, 1.3], [.17, .8], [.31, 1.0], [.36, 1.9], [.56, 1.9], [.66, 1.2]], hl = .06, hits = [[.17, .33, 10, "light"]], cancel = .35, free = .72, out = .14},
+	"L2": {clip = "Slash2", from = .02, to = 1.4, rate = [[0, 1.05], [.15, 1.1], [.18, .9], [.3, 1.0], [.36, 2.6], [.86, 2.6], [.98, 1.25]], hl = .06, hits = [[.18, .34, 11, "light"]], cancel = .4, free = .85, out = .14},
+	"L3": {clip = "Slash3", to = 1.7, rate = [[0, .95], [.4, 1.1], [.55, .95], [.76, 1.0], [.82, 2.1], [1.06, 2.1], [1.16, 1.25]], hl = .055, hits = [[.08, .25, 7, "light"], [.55, .77, 20, "knock"]], cancel = .95, free = 1.2, out = .15},
 	"H1": {clip = "Heavy", from = .1, to = .92, spd = 1.05, hl = .07, hits = [[.33, .56, 16, "light"]], cancel = .66, free = .85, out = .17},
 	"H2": {clip = "Heavy", from = .8, to = 1.55, spd = 1.05, hl = .055, hits = [[1.04, 1.27, 17, "light"]], cancel = 1.36, free = 1.5, out = .17},
 	"H3": {clip = "Heavy", from = 1.45, to = 2.25, spd = 1.05, hl = .055, hits = [[1.66, 1.96, 20, "heavy"]], cancel = 2.08, free = 2.15, out = .17},
-	"H4": {clip = "Heavy", from = 2.1, to = 3.95, rate = [[2.1, 1.05], [2.7, .95], [3.0, 1.2]], hl = .06, hits = [[2.46, 2.7, 30, "knock"]], slam = 2.62, cancel = 3.0, free = 3.3, out = .16},
-	"FINISH": {clip = "Heavy", from = 2.12, to = 3.95, rate = [[2.1, 1.05], [2.7, .95], [3.0, 1.2]], hl = .07, hits = [[2.46, 2.72, 30, "knock"]], slam = 2.62, cancel = 3.0, free = 3.3, out = .16, dist = 1.1, warp = 3.2},
-	"DASH": {clip = "Dash", from = .06, to = 1.5, rate = [[0, 1.15], [.25, .9], [.45, .95], [.7, 1.25]], hl = .06, hits = [[.25, .42, 20, "knock"]], cancel = .6, free = .95, out = .15, reach = 7.0, warp = 4.0},
+	"H4": {clip = "Heavy", from = 2.1, to = 3.95, rate = [[2.1, 1.05], [2.66, 1.0], [2.74, 2.2], [3.14, 2.2], [3.26, 1.2]], hl = .06, hits = [[2.46, 2.7, 30, "knock"]], slam = 2.62, cancel = 3.0, free = 3.3, out = .16},
+	"FINISH": {clip = "Heavy", from = 2.12, to = 3.95, rate = [[2.1, 1.05], [2.66, 1.0], [2.76, 1.7], [3.14, 2.2], [3.26, 1.2]], hl = .07, hits = [[2.46, 2.72, 30, "knock"]], slam = 2.62, cancel = 3.0, free = 3.3, out = .16, dist = 1.1, warp = 3.2},
+	"DASH": {clip = "Dash", from = .06, to = 1.5, rate = [[0, 1.15], [.25, .9], [.48, 1.0], [.6, 2.3], [1.0, 2.3], [1.1, 1.25]], hl = .06, hits = [[.25, .42, 20, "knock"]], cancel = .6, free = .95, out = .15, reach = 7.0, warp = 4.0},
 	"COUNTER": {clip = "Heavy", from = 1.5, to = 2.3, spd = 1.2, hl = .05, hits = [[1.66, 1.96, 38, "knock"]], cancel = 2.05, free = 2.15, out = .17, reach = 6.0, warp = 4.0},
 	"ROLL": {clip = "DiveRoll", from = .04, to = 1.78, spd = 1.6, hl = .055, iframe = [.04, 1.25], cancel = 1.32, free = 1.42, out = .1, plant = false},
 	"STEPL": {clip = "StepL", from = .1, to = 1.15, spd = 1.45, hl = .05, iframe = [.1, .7], cancel = .74, free = .85, out = .12, plant = false},
@@ -20,6 +20,8 @@ const MOVES := {
 	"PLUNGE": {clip = "Stab", from = .2, to = 1.4, spd = 1.15, hl = .06, hold = .35, hits = [[.36, .5, 26, "knock", 2.5]], reach = 0.0, cancel = .7, free = .85, out = .15, plant = false},
 	"VAULT": {clip = "Aerial", coast = false, from = .1, to = 1.0, spd = 1.05, hl = .06, root = 0.0, iframe = [0.0, 9.0], cancel = .98, out = .1, plant = false},
 	"PIVOT": {clip = "Pivot", from = .0, to = 1.05, spd = 1.35, hl = .07, cancel = .3, out = .09, plant = false},
+	"START": {clip = "Start", from = .28, to = 1.28, rate = [[.28, 1.45], [.6, 1.3], [1.28, 1.25]], hl = .075, cancel = 0.0, out = .07, plant = false, run = true},
+	"LAUNCH": {clip = "Launch", from = .5, to = .98, spd = 1.25, hl = .085, cancel = 0.0, out = .07, plant = false, run = true},
 	"STOP": {clip = "StopRun", from = .0, to = 1.05, spd = 1.15, hl = .08, cancel = 0.0, free = 0.0, out = .16},
 	"SKID": {clip = "StopSprint", from = .12, to = 1.7, spd = 1.25, hl = .08, cancel = 0.0, free = .3, out = .16},
 }
@@ -73,6 +75,14 @@ func think(dt: float) -> void:
 		position.y = 4.0 * 1.55 * u * (1.0 - u)
 	if nm == "PLUNGE" and not grounded:
 		vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-3.0 * dt))
+	if act.get("run", false):                    # captured push-off: steer, and let go at any moment
+		if m < .5 or game.block_held or (target and position.distance_to(target.position) < 1.6):
+			vel = Vector3(sin(yaw), 0, cos(yaw)) * minf(_body_v.length(), 4.6); vel_a = Vector3.ZERO
+			coast = Vector3.ZERO; stop_act(.1); _switch = false
+		else:
+			turn_to(atan2(w.x, w.z), 7.0, dt); vel = Vector3.ZERO
+			if buffer != "": run_t = 0.0; _start(w, m)
+			return
 	# steer while committed
 	if busy():
 		if not grounded: pass
@@ -86,7 +96,8 @@ func think(dt: float) -> void:
 			stop_act(.07); guarding = true
 		elif grounded and buffer == "dodge" and early: _start(w, m)
 		elif can_cancel() and buffer != "" and grounded: _start(w, m)
-		elif m > .3 and act_t >= act.get("free", 1e9): stop_act(act.get("out", .11))
+		elif m > .3 and act_t >= act.get("free", 1e9):
+			_low = nm in ["ROLL", "SLIDEX", "land"]; stop_act(act.get("out", .11))
 		return
 	guarding = game.block_held and grounded
 	if buffer != "" and _start(w, m): return
@@ -117,14 +128,20 @@ func think(dt: float) -> void:
 			_do("SKID" if fast else "STOP")
 			if fast: vel = Vector3.ZERO; vel_a = Vector3.ZERO; game.dust(position + facing * .5, 5)
 			return
+	if not lock and not guarding and m > .72 and cur < 1.0 and _body_v.length() < 3.0 and act.is_empty():
+		yaw = lerp_angle(yaw, atan2(w.x, w.z), .85); yaw_v = 0.0; vel = Vector3.ZERO; vel_a = Vector3.ZERO
+		_do("LAUNCH" if _low else "START"); _low = false; act_target = null
+		game.dust(position, 3)
+		return
 	move_to(dir * goal, 11.0 if goal > cur else (18.0 if guarding else 13.0), dt)
 	if lock: turn_to(yaw_to(target.position), 9.0, dt)
 	elif m > .1: turn_to(atan2(w.x, w.z), 9.5, dt)
 	else: yaw_v = 0.0
-	fx.look = 0.0
-	if target and position.distance_to(target.position) < 8.0:
-		var a := angle_difference(yaw, yaw_to(target.position))
-		if absf(a) < 1.9: fx.look = clampf(a, -1.0, 1.0)
+	_low = false
+
+func watched() -> Fighter:
+	return target if is_instance_valid(target) else null
+var _low := false                  # coming out of a roll or slide, close to the ground
 
 func _start(w: Vector3, m: float) -> bool:
 	var b := buffer
@@ -178,7 +195,7 @@ func _start(w: Vector3, m: float) -> bool:
 					_vault(to / maxf(d, .01)); return true
 			grounded = false; vy = 6.6; position.y = .01
 			if m > .2: vel = w * maxf(vel.length(), 4.0); yaw = wy
-			play({clip = "Leap", from = .2, to = .86, spd = .85, hl = .07, root = 0.0, cancel = 0.0, name = "JUMP", plant = false})
+			play({clip = "Leap", from = .08, to = .86, rate = [[.08, 1.5], [.2, 1.0], [.86, .95]], hl = .06, root = 0.0, cancel = 0.0, name = "JUMP", plant = false})
 			stop_soft = true
 			game.dust(position, 5)
 			return true
@@ -219,6 +236,9 @@ func on_act_end(a: Dictionary) -> void:
 	match a.get("name", ""):
 		"knock": act_t = a.to; return
 		"SLIDE": _do("SLIDEX"); return
+		"START", "LAUNCH":
+			vel = Vector3(sin(yaw), 0, cos(yaw)) * 4.6; vel_a = Vector3.ZERO; sync_stride()
+			stop_act(a.out); _switch = false; return
 		"PIVOT":                          # the capture ends facing the other way, already running
 			yaw = wrapf(yaw + PI, -PI, PI); vel = Vector3(sin(yaw), 0, cos(yaw)) * 4.2; vel_a = Vector3.ZERO
 			stop_act(.09); return
@@ -233,11 +253,15 @@ func on_act_end(a: Dictionary) -> void:
 	stop_act(a.get("out", .11))
 
 func on_land() -> void:
+	super()
 	game.dust(position, 8)
 	if act.get("name", "") == "PLUNGE":
 		act.erase("hold"); act = act.duplicate(); act_t = .36
 		tree.set("parameters/seek/seek_request", act_t)
 		game.shockwave(position + Vector3(sin(yaw), 0, cos(yaw)) * .9, 1.2)
+	elif not dead and wish().length() > .6 and planar_speed() > 2.5:      # run on, the knees soak it up
+		vel_a = Vector3.ZERO; sync_stride(); stop_act(.08); _switch = false
+		game.sfx("step1", position, 1.0)
 	elif not dead:
 		play({clip = "Leap", from = .84, to = 1.14, spd = 1.1, hl = .045, root = 0.0, cancel = .86, free = .98, out = .1, name = "land"})
 		game.sfx("step1", position, 1.0)
@@ -253,6 +277,6 @@ func defend(by: Fighter, _h: Array) -> String:
 func _jump_attack() -> void:
 	grounded = false; vy = 6.6; position.y = .01
 	vel = Vector3(sin(yaw), 0, cos(yaw)) * 2.5
-	play({clip = "Leap", from = .2, to = .86, spd = .85, hl = .07, root = 0.0, cancel = 0.0, name = "JUMP", plant = false})
+	play({clip = "Leap", from = .08, to = .86, rate = [[.08, 1.5], [.2, 1.0], [.86, .95]], hl = .06, root = 0.0, cancel = 0.0, name = "JUMP", plant = false})
 	await get_tree().create_timer(.3).timeout
 	if not grounded: _do("PLUNGE"); vy = -2.0
