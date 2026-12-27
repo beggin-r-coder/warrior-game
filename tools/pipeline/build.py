@@ -2,9 +2,10 @@
  - moves the Tripo skeleton onto the clean prince / the unrigged enemy (joint fitting by limb slices)
  - transfers skin weights through a joint-space warp, adds skirt chains
  - retargets the CC0 Quaternius UAL clips (rest-pose aligned, foot IK, root motion on 'Root')"""
-import sys,json,struct,os; W,OUT=sys.argv[1:3]; sys.path.insert(0,W)
+import sys,json,struct,os,pickle; W,OUT=sys.argv[1:3]; sys.path.insert(0,W)
 import numpy as np
 from glb import Glb
+import clips
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rot
 FPS=30
@@ -101,13 +102,8 @@ def skirt(C,tv,wt,J,A,ytop,ybot):
         r=np.median(((C[m]-c)*v).sum(1)) if m.sum()>5 else R
         pos+= [np.array([c[0],ytop,c[2]])+v*r*.9, np.array([c[0],ymid,c[2]])+v*r]
     return sk,W2,pos
-CLIPS=[ # out, file, src, loop, inplace, [t0,t1], opts
-('Idle',1,'Idle_Loop',1,1),('CombatIdle',1,'Sword_Idle',1,1),('Walk',1,'Walk_Loop',1,1),('Jog',1,'Jog_Fwd_Loop',1,1),('Sprint',1,'Sprint_Loop',1,1),
-('Roll',1,'Roll',0,0),('AtkA',2,'Sword_Regular_A',0,0),('AtkARec',2,'Sword_Regular_A_Rec',0,0),('AtkB',2,'Sword_Regular_B',0,0),('AtkBRec',2,'Sword_Regular_B_Rec',0,0),('AtkC',2,'Sword_Regular_C',0,0),
-('Heavy',2,'Sword_Heavy_Combo',0,0),('Dash',2,'Sword_Dash',0,0),('Thrust',1,'Sword_Attack',0,0),('Block',2,'Sword_Block',0,0),
-('HitChest',1,'Hit_Chest',0,0),('HitHead',1,'Hit_Head',0,0),('Knockback',2,'Hit_Knockback',0,0),('GetUp',2,'LayToIdle',0,0),('Stagger',2,'Idle_Shield_Break',0,0),('Death',1,'Death01',0,0),
-('SlideStart',2,'Slide_Start',0,0),('SlideExit',2,'Slide_Exit',0,0),('JumpStart',2,'NinjaJump_Start',0,0),('JumpAir',2,'NinjaJump_Idle_Loop',1,1),('JumpLand',2,'NinjaJump_Land',0,0),
-('Hook',2,'Melee_Hook',0,0),('HookRec',2,'Melee_Hook_Rec',0,0),('ShieldBash',2,'Shield_OneShot',0,0),('Vault',2,'ClimbUp_1m',0,0),('Taunt',2,'Chest_Open',0,0),('Scratch',2,'Zombie_Scratch',0,0),('ZWalk',2,'Zombie_Walk_Fwd_Loop',1,1),('Chop',2,'TreeChopping_Loop',0,0)]
+CLIPS=[ # hand-keyed clips still in use (no good capture exists); everything else is motion capture, see clips.py
+('Block',2,'Sword_Block',0,0),('HitChest',1,'Hit_Chest',0,0),('HitHead',1,'Hit_Head',0,0),('SlideStart',2,'Slide_Start',0,0),('SlideExit',2,'Slide_Exit',0,0)]
 UAL={1:Glb(W+'/ual1.glb'),2:Glb(W+'/ual2.glb')}
 MAP={'Hips':'pelvis','Spine':'spine_01','Spine1':'spine_02','Spine2':'spine_03','Neck':'neck_01','Head':'Head'}
 for s,q in(('Left','l'),('Right','r')):
@@ -147,6 +143,12 @@ def retarget(J,H,names,par,rest,only=None):
         if n.startswith('RightHand') and n!='RightHand':
             pn=names[par[ni[n]]]; w=lambda m:R0[0,gi1(MAP[m])]@g1.rest_rot[gi1(MAP[m])].T@A[m]
             grip[n]=w(pn).T@w(n)
+    RL,_,_=g1.sample('Idle_Loop',FPS); left={}   # relaxed left hand
+    for n in names:
+        if n.startswith('LeftHand') and n!='LeftHand':
+            pn=names[par[ni[n]]]; w=lambda m:RL[0,gi1(MAP[m])]@g1.rest_rot[gi1(MAP[m])].T@A[m]
+            left[n]=w(pn).T@w(n)
+    pickle.dump((J,names,None,par,rest),open(f'{W}/rig.pkl','wb')); out.update(clips.for_build(f'{W}/rig.pkl',H,{**grip,**left}))
     for c in CLIPS:
         nm,gk,cl,loop,inpl=c; g=UAL[gk]; gi=g.names.index; R,P,t=g.sample(cl,FPS); K=len(t)
         root=P[:,gi('root')].copy(); vel=(root[-1]-root[0])/t[-1]; rr=root-root[0]
@@ -199,7 +201,37 @@ class Writer:
         if mm: a['min']=np.atleast_1d(x.min(0)).tolist(); a['max']=np.atleast_1d(x.max(0)).tolist()
         s.a.append(a); return len(s.a)-1
 meta={}
+def finish():
+    an=retarget(J,H,names,par,rest); anims=[]; tip={}
+    for nm,a in an.items():
+        ti=w.add(a['t'].astype('<f4'),'SCALAR',5126,None,True); smp=[];ch=[]; t1=w.add(np.zeros(1,'<f4'),'SCALAR',5126,None,True)
+        def tr(node,path,val,ty):
+            if np.abs(val-val[0]).max()<2e-4:   # constant track: one key
+                smp.append({'input':t1,'output':w.add(val[:1].astype('<f4'),ty,5126),'interpolation':'STEP'}); ch.append({'sampler':len(smp)-1,'target':{'node':node,'path':path}}); return
+            smp.append({'input':ti,'output':w.add(val.astype('<f4'),ty,5126),'interpolation':'LINEAR'}); ch.append({'sampler':len(smp)-1,'target':{'node':node,'path':path}})
+        tr(0,'translation',a['root'],'VEC3'); tr(names.index('Hips'),'translation',a['hips']-rest[0],'VEC3')
+        for i,n in enumerate(names):
+            if n!='Root' and not n.startswith('Skirt'): tr(i,'rotation',a['q'][:,i],'VEC4')
+        anims.append({'name':nm+('-loop' if a['loop'] else ''),'samplers':smp,'channels':ch})
+        # weapon tip speed profile for hit windows
+        K=len(a['t']); Rw=[None]*len(names); Pw=[None]*len(names)
+        for i in range(len(names)):
+            L=Rot.from_quat(a['q'][:,i]).as_matrix(); o=nodes[i]['translation']
+            if par[i]<0: Rw[i]=L; Pw[i]=a['root']
+            else: Rw[i]=Rw[par[i]]@L; Pw[i]=Pw[par[i]]+(Rw[par[i]]@np.array(o) if i!=names.index('Hips') else a['hips'])
+        r=names.index('RightHand'); 
+        up=(rest[names.index('RightHandIndex1')]-rest[names.index('RightHandPinky1')]); up/=np.linalg.norm(up)
+        tp=Pw[r]+Rw[r]@(up*.95); sp=np.linalg.norm(np.diff(tp,axis=0),axis=1)*FPS
+        tip[nm]=[int(x) for x in sp]; meta.setdefault(out,{})[nm]={'len':round(float(a['t'][-1]),3),'speed':round(a['speed'],3),'root':a['root'][-1].round(3).tolist()}
+    j={'asset':{'version':'2.0','generator':'warrior pipeline'},'scene':0,'scenes':[{'nodes':[nb+1]}],'nodes':nodes,'meshes':[{'name':out,'primitives':[{'attributes':att,'indices':idx,'material':0}]}],
+      'materials':[{'name':out,'pbrMetallicRoughness':{'roughnessFactor':.8,'metallicFactor':0}}],'skins':[{'joints':list(range(len(names))),'inverseBindMatrices':sk_ibm,'skeleton':0}],'animations':anims,'accessors':w.a,'bufferViews':w.v,'buffers':[{'byteLength':len(w.b)}]}
+    js=json.dumps(j,separators=(',',':')).encode(); js+=b' '*(-len(js)%4); w.b+=b'\0'*(-len(w.b)%4)
+    open(f'{OUT}/{out}.glb','wb').write(struct.pack('<III',0x46546C67,2,28+len(js)+len(w.b))+struct.pack('<II',len(js),0x4E4F534A)+js+struct.pack('<II',len(w.b),0x004E4942)+bytes(w.b))
+
 for name,out,H,yt,yb in(('warrior','prince',1.80,.505,.345),('enemy1','raider',1.92,.50,.30)):
+    cache=f'{W}/geo_{out}.pkl'
+    if os.path.exists(cache):
+        J,names,base,par,rest,w,att,idx,sk_ibm,nodes,nb=pickle.load(open(cache,'rb')); finish(); continue
     M=np.load(f'{W}/{name}.npz'); C=M['co'].astype(float); N=M['no'].astype(float); tv=M['lv'][M['tri']].reshape(-1,3); print(name)
     J=fit(C,name)
     for n in('LeftArm','LeftForeArm','LeftHand','LeftLeg','LeftFoot','RightHand','RightFoot','Head'): print('  ',n,sJ[ix[n]].round(3),J[ix[n]].round(3))
@@ -231,29 +263,5 @@ for name,out,H,yt,yb in(('warrior','prince',1.80,.505,.345),('enemy1','raider',1
     for i,p in enumerate(par):
         if p>=0: nodes[p].setdefault('children',[]).append(i)
     nb=len(nodes); nodes+=[{'name':'Body','mesh':0,'skin':0},{'name':'Armature','children':[0,nb]}]
-    an=retarget(J,H,names,par,rest); anims=[]; tip={}
-    for nm,a in an.items():
-        ti=w.add(a['t'].astype('<f4'),'SCALAR',5126,None,True); smp=[];ch=[]
-        def tr(node,path,val,ty):
-            smp.append({'input':ti,'output':w.add(val.astype('<f4'),ty,5126),'interpolation':'LINEAR'}); ch.append({'sampler':len(smp)-1,'target':{'node':node,'path':path}})
-        tr(0,'translation',a['root'],'VEC3'); tr(names.index('Hips'),'translation',a['hips']-rest[0],'VEC3')
-        for i,n in enumerate(names):
-            if n!='Root' and not n.startswith('Skirt'): tr(i,'rotation',a['q'][:,i],'VEC4')
-        anims.append({'name':nm+('-loop' if a['loop'] else ''),'samplers':smp,'channels':ch})
-        # weapon tip speed profile for hit windows
-        K=len(a['t']); Rw=[None]*len(names); Pw=[None]*len(names)
-        for i in range(len(names)):
-            L=Rot.from_quat(a['q'][:,i]).as_matrix(); o=nodes[i]['translation']
-            if par[i]<0: Rw[i]=L; Pw[i]=a['root']
-            else: Rw[i]=Rw[par[i]]@L; Pw[i]=Pw[par[i]]+(Rw[par[i]]@np.array(o) if i!=names.index('Hips') else a['hips'])
-        r=names.index('RightHand'); 
-        up=(rest[names.index('RightHandIndex1')]-rest[names.index('RightHandPinky1')]); up/=np.linalg.norm(up)
-        tp=Pw[r]+Rw[r]@(up*.95); sp=np.linalg.norm(np.diff(tp,axis=0),axis=1)*FPS
-        tip[nm]=[int(x) for x in sp]; meta.setdefault(out,{})[nm]={'len':round(float(a['t'][-1]),3),'speed':round(a['speed'],3),'root':a['root'][-1].round(3).tolist()}
-    j={'asset':{'version':'2.0','generator':'warrior pipeline'},'scene':0,'scenes':[{'nodes':[nb+1]}],'nodes':nodes,'meshes':[{'name':out,'primitives':[{'attributes':att,'indices':idx,'material':0}]}],
-      'materials':[{'name':out,'pbrMetallicRoughness':{'roughnessFactor':.8,'metallicFactor':0}}],'skins':[{'joints':list(range(len(names))),'inverseBindMatrices':sk_ibm,'skeleton':0}],'animations':anims,'accessors':w.a,'bufferViews':w.v,'buffers':[{'byteLength':len(w.b)}]}
-    js=json.dumps(j,separators=(',',':')).encode(); js+=b' '*(-len(js)%4); w.b+=b'\0'*(-len(w.b)%4)
-    open(f'{OUT}/{out}.glb','wb').write(struct.pack('<III',0x46546C67,2,28+len(js)+len(w.b))+struct.pack('<II',len(js),0x4E4F534A)+js+struct.pack('<II',len(w.b),0x004E4942)+bytes(w.b))
-    if out=='prince':
-        for n in('AtkA','AtkB','AtkC','Heavy','Dash','Thrust','Hook','Chop','Scratch'): print(n,tip[n])
-json.dump(meta,open(OUT+'/clips.json','w'),indent=1); print({k:v for k,v in meta['prince'].items() if v['speed']})
+    pickle.dump((J,names,base,par,rest,w,att,idx,sk_ibm,nodes,nb),open(cache,'wb')); finish()
+for o in meta: print(o,{k:(v['len'],v['root'][0],v['root'][2]) for k,v in meta[o].items()})

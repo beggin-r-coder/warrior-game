@@ -23,7 +23,7 @@ func _process(dt: float) -> void:
 		if r.act.has("hits") and not r.dead and hold <= 0.0:
 			var eta: float = (r.act.hits[0][0] - r.act_t) / r.act.spd
 			if eta > .03 and eta < .16 and r.position.distance_to(p.position) < 3.2 and p.can_cancel():
-				if randf() < .5: g.block_held = true; hold = .35; p.guarding = true; p.yaw = p.yaw_to(r.position); p.press("block"); p.stick = Vector2.ZERO
+				if randf() < .5: g.block_held = true; hold = .35; p.guarding = true; p.snap_yaw(p.yaw_to(r.position)); p.press("block"); p.stick = Vector2.ZERO
 				elif randf() < .35: p.stick = Vector2(l.z, -l.x); p.press("dodge")
 	if hold > 0.0: return
 	if p.sands >= 99.0 and g.raiders.size() >= 3: g.use_sands()

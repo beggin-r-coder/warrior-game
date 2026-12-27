@@ -4,6 +4,9 @@ class_name Fighter extends Node3D
 ## refresh rate and supports hit-stop / slow motion per fighter.
 
 const UPPER := ["Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
+const ARMS := ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
+## Captured gaits: (metres per stride, natural speed), printed by tools/pipeline/build.py for the prince.
+const GAIT := {"Walk": Vector2(1.416, 1.118), "Stride": Vector2(1.645, 1.631), "Run": Vector2(2.993, 4.49), "Back": Vector2(1.038, .848), "Side": Vector2(.773, 1.205)}
 const FINGERS := ["Thumb", "Index", "Middle", "Ring", "Pinky"]
 const GRAVITY := 18.0
 
@@ -46,10 +49,15 @@ var act_hit := {}
 var warp_vel := Vector3.ZERO
 var face_to = null               # yaw goal used while an action runs
 
-var _slot := 0
-var _w := [0.0, 0.0]
-var _wrate := [8.0, 8.0]
-var _wgoal := [0.0, 0.0]
+var inertia: Inertia
+var feet: Feet
+var yaw_v := 0.0
+var _hl := 0.0                   # transition half-life to hand to Inertia with the next frame
+var _side := 0.0                 # smoothed travel direction, relative to facing
+var _dir := Vector2(0, 1)
+var _moving := false
+var _back := 0.0
+var _fam := 0
 var _anim: AnimationNodeBlendTree
 var _root_path := NodePath()
 var _root_tracks := {}
@@ -71,9 +79,9 @@ func _ready() -> void:
 		mi.material_override = mat
 		mi.extra_cull_margin = 1.0
 	_build_tree()
-	fx = BodyFX.new()
-	skel.add_child(fx)
-	fx.setup(skel)
+	inertia = Inertia.new(); skel.add_child(inertia); inertia.setup(skel)
+	fx = BodyFX.new(); skel.add_child(fx); fx.setup(skel)
+	feet = Feet.new(); skel.add_child(feet); feet.setup(skel)
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = "RightHand"
 	skel.add_child(ba)
@@ -83,6 +91,8 @@ func _ready() -> void:
 	weapon.setup(game)
 
 # ---------------------------------------------------------------- animation graph
+## Idle / 8-way locomotion -> guard overlay -> one action slot. There are no cross-fades between
+## actions: clips are switched instantly and Inertia smooths the change.
 func _build_tree() -> void:
 	var t := AnimationNodeBlendTree.new()
 	_anim = t
@@ -90,27 +100,29 @@ func _build_tree() -> void:
 		var x := AnimationNodeAnimation.new()
 		x.animation = clip
 		t.add_node(n, x)
-	a.call("idle_n", "Idle"); a.call("idle_c", "CombatIdle"); a.call("carry_a", "CombatIdle"); a.call("guard_a", "BlockHold")
-	t.add_node("idle", AnimationNodeBlend2.new())
-	t.connect_node("idle", 0, "idle_n"); t.connect_node("idle", 1, "idle_c")
+	var mix := func(n: String, x: String, y: String, sync: bool):
+		var b := AnimationNodeBlend2.new()
+		b.sync = sync
+		t.add_node(n, b); t.connect_node(n, 0, x); t.connect_node(n, 1, y)
+	a.call("idle_n", "Idle"); a.call("idle_c", "Guard"); a.call("carry_a", "Guard"); a.call("guard_a", "BlockHold")
+	mix.call("idle", "idle_n", "idle_c", false)
 	var bs := AnimationNodeBlendSpace1D.new()
 	bs.min_space = 0.0; bs.max_space = 8.0; bs.sync = true
-	for p in [["Walk", .92], ["Jog", 5.05], ["Sprint", 7.77]]:
-		var x := AnimationNodeAnimation.new(); x.animation = p[0]
-		bs.add_blend_point(x, p[1])
-	t.add_node("move", bs)
+	for p in ["Walk", "Stride", "Run"]:
+		var x := AnimationNodeAnimation.new(); x.animation = p
+		bs.add_blend_point(x, GAIT[p].y)
+	t.add_node("fwd", bs)
+	a.call("back", "Back"); a.call("side_l", "SideL"); a.call("side_r", "SideR")
+	mix.call("fb", "fwd", "back", true); mix.call("lr", "side_l", "side_r", true); mix.call("move", "fb", "lr", true)
 	t.add_node("move_ts", AnimationNodeTimeScale.new()); t.connect_node("move_ts", 0, "move")
-	t.add_node("loco", AnimationNodeBlend2.new()); t.connect_node("loco", 0, "idle"); t.connect_node("loco", 1, "move_ts")
-	t.add_node("carry", _upper_blend()); t.connect_node("carry", 0, "loco"); t.connect_node("carry", 1, "carry_a")
-	t.add_node("guard", _upper_blend()); t.connect_node("guard", 0, "carry"); t.connect_node("guard", 1, "guard_a")
-	var prev := "guard"
-	for s in ["A", "B"]:
-		a.call("clip" + s, "Idle")
-		t.add_node("seek" + s, AnimationNodeTimeSeek.new()); t.connect_node("seek" + s, 0, "clip" + s)
-		t.add_node("ts" + s, AnimationNodeTimeScale.new()); t.connect_node("ts" + s, 0, "seek" + s)
-		t.add_node("mix" + s, AnimationNodeBlend2.new()); t.connect_node("mix" + s, 0, prev); t.connect_node("mix" + s, 1, "ts" + s)
-		prev = "mix" + s
-	t.connect_node("output", 0, prev)
+	mix.call("loco", "idle", "move_ts", false)
+	t.add_node("carry", _upper_blend(ARMS)); t.connect_node("carry", 0, "loco"); t.connect_node("carry", 1, "carry_a")
+	t.add_node("guard", _upper_blend(UPPER)); t.connect_node("guard", 0, "carry"); t.connect_node("guard", 1, "guard_a")
+	a.call("clip", "Idle")
+	t.add_node("seek", AnimationNodeTimeSeek.new()); t.connect_node("seek", 0, "clip")
+	t.add_node("ts", AnimationNodeTimeScale.new()); t.connect_node("ts", 0, "seek")
+	mix.call("act", "guard", "ts", false)
+	t.connect_node("output", 0, "act")
 	for n in player.get_animation_list():
 		var an := player.get_animation(n)
 		for i in an.get_track_count():
@@ -124,14 +136,14 @@ func _build_tree() -> void:
 	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	tree.active = true
 
-func _upper_blend() -> AnimationNodeBlend2:
+func _upper_blend(list: Array) -> AnimationNodeBlend2:
 	var b := AnimationNodeBlend2.new()
 	b.filter_enabled = true
 	var base := ""
 	for an in player.get_animation_list():
 		base = String(player.get_animation(an).track_get_path(0)).split(":")[0]
 		break
-	var names := UPPER.duplicate()
+	var names := list.duplicate()
 	for s in ["LeftHand", "RightHand"]:
 		for f in FINGERS:
 			for k in ["1", "2", "3"]:
@@ -146,7 +158,7 @@ func root_at(clip: String, t: float) -> Vector3:
 	return player.get_animation(clip).position_track_interpolate(_root_tracks[clip], t)
 
 # ---------------------------------------------------------------- actions
-## a: {clip, from, to, spd, blend, out, hits:[[t0,t1,dmg,kind]], cancel, free, iframe:[a,b], hold, name}
+## a: {clip, from, to, spd, hl (transition half-life), out, hits:[[t0,t1,dmg,kind]], cancel, free, iframe:[a,b], hold, name}
 func play(a: Dictionary, target: Fighter = null) -> void:
 	act = a
 	act_t = a.get("from", 0.0)
@@ -156,22 +168,12 @@ func play(a: Dictionary, target: Fighter = null) -> void:
 	face_to = null
 	warp_vel = Vector3.ZERO
 	weapon.trail_on = false
-	var n := 1 - _slot
-	if _w[_slot] < .15 and _w[n] > .5:   # reuse the quieter slot
-		n = _slot
-	var s := "AB"[n]
-	(_anim.get_node("clip" + s) as AnimationNodeAnimation).animation = a.clip
-	tree.set("parameters/seek%s/seek_request" % s, act_t)
-	tree.set("parameters/ts%s/scale" % s, a.get("spd", 1.0))
-	var bl: float = maxf(a.get("blend", .1), .01)
-	if n == 1:
-		_w[1] = 0.0; _wgoal[1] = 1.0; _wrate[1] = 1.0 / bl
-		_wrate[0] = 0.0  # keep the outgoing clip underneath until we fully cover it
-	else:
-		# B is on top and fades away to reveal A
-		_wgoal[0] = 1.0; _wrate[0] = 1000.0 if _w[1] > .5 else 1.0 / bl
-		_wgoal[1] = 0.0; _wrate[1] = 1.0 / bl
-	_slot = n
+	(_anim.get_node("clip") as AnimationNodeAnimation).animation = a.clip
+	tree.set("parameters/seek/seek_request", act_t)
+	tree.set("parameters/ts/scale", a.get("spd", 1.0))
+	tree.set("parameters/act/blend_amount", 1.0)
+	_hl = a.get("hl", .065)
+	_switch = a.get("coast", true)
 	if target and a.has("hits"):
 		_setup_warp(a, target)
 
@@ -187,14 +189,17 @@ func _setup_warp(a: Dictionary, target: Fighter) -> void:
 	var r := (root_at(a.clip, th) - root_at(a.clip, act_t)).length()
 	var need: float = d - a.get("dist", 1.25)
 	var tm: float = maxf((th - act_t) / a.get("spd", 1.0), .05)
-	warp_vel = to / d * (clampf(need - r, -r - .6, a.get("warp", 2.6)) / tm)
+	warp_t0 = act_t; warp_t1 = th
+	warp_vel = to / d * (clampf(need - r - maxf(_body_v.dot(to / d), 0.0) * .066, -r - .6, a.get("warp", 2.6)) / tm)
 	warp_vel = warp_vel.limit_length(15.0)
 
-func stop_act(out := .2) -> void:
+func stop_act(out := .1) -> void:
 	act = {}
 	weapon.trail_on = false
-	for i in 2:
-		_wgoal[i] = 0.0; _wrate[i] = 1.0 / maxf(out, .01)
+	yaw_v = 0.0
+	_switch = true
+	tree.set("parameters/act/blend_amount", 0.0)
+	_hl = out
 
 func busy() -> bool:
 	return not act.is_empty()
@@ -219,16 +224,33 @@ func _process(delta: float) -> void:
 		fx.shake = .02
 	flash = maxf(flash - real * 9.0, 0.0)
 	mat.set_shader_parameter("flash", flash)
+	var p0 := position
 	think(dt)
 	_run_action(dt)
+	if dt > .001:
+		# whatever speed the body had before a transition bleeds off instead of vanishing
+		var v := (position - p0) / dt + vel
+		v.y = 0.0
+		if _switch and grounded and _was_ground: coast = (_body_v - v).limit_length(6.0)
+		_switch = false; _was_ground = grounded
+		position += coast * dt
+		_body_v = v + coast
+		coast *= exp(-15.0 * dt)
 	_integrate(dt)
 	_animate(dt)
+
+var warp_t0 := 0.0
+var warp_t1 := 0.0
+var coast := Vector3.ZERO
+var _body_v := Vector3.ZERO
+var _switch := false
+var _was_ground := true
 
 func think(_dt: float) -> void:
 	pass
 
 func on_act_end(_a: Dictionary) -> void:
-	stop_act(_a.get("out", .22))
+	stop_act(_a.get("out", .11))
 
 func _run_action(dt: float) -> void:
 	if act.is_empty(): return
@@ -238,11 +260,14 @@ func _run_action(dt: float) -> void:
 	act_t = minf(act_t + dt * a.get("spd", 1.0), a.to)
 	if a.has("hold") and act_t > a.hold:   # frozen pose until released (plunge, knock-down)
 		act_t = a.hold
-		tree.set("parameters/ts%s/scale" % "AB"[_slot], 0.0)
+		tree.set("parameters/ts/scale", 0.0)
 	var d: Vector3 = (root_at(a.clip, act_t) - root_at(a.clip, t0)) * a.get("root", 1.0)
 	position += Basis(Vector3.UP, yaw) * d
 	if warp_vel != Vector3.ZERO:
-		if a.has("hits") and act_t < a.hits[0][0] + .04: position += warp_vel * dt
+		if a.has("hits") and act_t < warp_t1:
+			var u0 := clampf((t0 - warp_t0) / (warp_t1 - warp_t0), 0, 1)
+			var u1 := clampf((act_t - warp_t0) / (warp_t1 - warp_t0), 0, 1)
+			position += warp_vel * ((smoothstep(0, 1, u1) - smoothstep(0, 1, u0)) * (warp_t1 - warp_t0) / a.get("spd", 1.0))
 		else: warp_vel = Vector3.ZERO
 	if face_to != null:
 		yaw = lerp_angle(yaw, face_to, 1.0 - exp(-18.0 * dt))
@@ -300,37 +325,56 @@ func planar_speed() -> float:
 func _animate(dt: float) -> void:
 	var sp := planar_speed()
 	var fwd := Vector3(sin(yaw), 0, cos(yaw))
+	var s := sp / gait
+	# travel direction relative to facing, turned gradually so strafes flow into each other
 	var loc := vel.rotated(Vector3.UP, -yaw)
-	var ang := atan2(loc.x, loc.z) if sp > .15 else 0.0
-	var rev := 1.0
-	if absf(ang) > deg_to_rad(100):        # back-pedal: play the cycle in reverse with legs turned
-		ang = wrapf(ang + PI, -PI, PI); rev = -1.0
-	fx.warp = ang if act.is_empty() else 0.0
+	if sp > .2:
+		var want := atan2(loc.x, loc.z)
+		var cur := atan2(_dir.x, _dir.y)
+		cur = want if not _moving else lerp_angle(cur, want, 1.0 - exp(-9.0 * dt))
+		_dir = Vector2(sin(cur), cos(cur))
+	var ang := atan2(_dir.x, _dir.y)
+	var side := absf(ang) / (PI * .5)
+	side = side if side <= 1.0 else 2.0 - side
+	var back := 1.0 if _dir.y < 0.0 else 0.0
+	if s > 2.6 and back < .5: side *= 1.0 - smoothstep(2.6, 3.6, s)       # fast travel is a forward run
+	var fs: float                                            # forward stride for this speed
+	var g0: Vector2 = GAIT.Walk; var g1: Vector2 = GAIT.Stride; var g2: Vector2 = GAIT.Run
+	if s < g1.y: fs = lerpf(g0.x, g1.x, clampf((s - g0.y) / (g1.y - g0.y), 0, 1))
+	else: fs = lerpf(g1.x, g2.x, clampf((s - g1.y) / (g2.y - g1.y), 0, 1))
+	var step_v := Vector2(GAIT.Side.x * side * signf(_dir.x), (fs if back < .5 else -GAIT.Back.x) * (1.0 - side))
+	fx.warp = clampf(angle_difference(atan2(step_v.x, step_v.y), ang), -1.2, 1.2) if act.is_empty() and sp > .3 else 0.0
 	fx.local_vel = (vel + push).rotated(Vector3.UP, -yaw)
 	fx.step = dt
-	var s := sp / gait
-	var stride: float
-	if s < 5.05: stride = lerpf(1.225, 4.71, clampf((s - .92) / 4.13, 0, 1))
-	else: stride = lerpf(4.71, 5.18, clampf((s - 5.05) / 2.72, 0, 1))
-	var freq := s / stride
-	tree.set("parameters/move/blend_position", s)
-	tree.set("parameters/move_ts/scale", freq * rev)
-	tree.set("parameters/loco/blend_amount", smoothstep(.05, .75, s))
-	tree.set("parameters/idle/blend_amount", combat)
-	tree.set("parameters/carry/blend_amount", combat * (1.0 - smoothstep(2.4, 4.2, s)) * smoothstep(.05, .75, s) * .85)
-	guard = move_toward(guard, 1.0 if guarding else 0.0, dt * 9.0)
-	tree.set("parameters/guard/blend_amount", smoothstep(0, 1, guard))
-	for i in 2:
-		_w[i] = move_toward(_w[i], _wgoal[i], _wrate[i] * dt)
-	if _w[1] >= 1.0 and _slot == 1:
-		_w[0] = 0.0; _wgoal[0] = 0.0
-	tree.set("parameters/mixA/blend_amount", smoothstep(0, 1, _w[0]))
-	tree.set("parameters/mixB/blend_amount", smoothstep(0, 1, _w[1]))
+	var freq := minf(s / maxf(step_v.length(), .5), 2.3)
+	# setting off and coming to rest are switches too, smoothed by Inertia
+	var fam := 0 if side < .02 else (1 if _dir.x > 0.0 else 2)
+	if act.is_empty() and _moving and ((back != _back and side < .95) or (fam != _fam and fam > 0 and _fam > 0 and side > .1)): _hl = maxf(_hl, .09)
+	_back = back; _fam = fam
+	var mv := s > (.12 if _moving else .22)
+	if mv != _moving:
+		_moving = mv
+		if act.is_empty(): _hl = maxf(_hl, .1 if mv else .13)
+	tree.set("parameters/fwd/blend_position", s)
+	tree.set("parameters/fb/blend_amount", back)
+	tree.set("parameters/lr/blend_amount", 0.0 if _dir.x > 0.0 else 1.0)
+	tree.set("parameters/move/blend_amount", side)
+	tree.set("parameters/move_ts/scale", freq)
+	tree.set("parameters/loco/blend_amount", 1.0 if _moving else 0.0)
+	tree.set("parameters/idle/blend_amount", smoothstep(0, 1, combat))
+	tree.set("parameters/carry/blend_amount", combat * (1.0 - smoothstep(1.9, 3.2, s)) * (.8 if _moving else 0.0))
+	guard = move_toward(guard, 1.0 if guarding else 0.0, dt * 8.0)
+	tree.set("parameters/guard/blend_amount", smoothstep(0, 1, guard) * .92)
+	if _hl > 0.0:
+		inertia.request(_hl); _hl = 0.0
+	inertia.yaw = yaw; inertia.step = dt
+	feet.step = dt
+	feet.enabled = grounded and not dead and (act.is_empty() or act.get("plant", true)) and position.y < .01
 	# lean into acceleration and turns
 	var acc := (vel - _pv) / maxf(dt, .001); _pv = vel
-	accel_s = accel_s.lerp(acc.rotated(Vector3.UP, -yaw).limit_length(30), 1.0 - exp(-7.0 * dt))
+	accel_s = accel_s.lerp(acc.rotated(Vector3.UP, -yaw).limit_length(22), 1.0 - exp(-6.0 * dt))
 	var fr := 1.0 if act.is_empty() else 0.0
-	fx.lean = fx.lean.lerp(Vector2(accel_s.z * .009, -accel_s.x * .012) * fr, 1.0 - exp(-10.0 * dt))
+	fx.lean = fx.lean.lerp(Vector2(accel_s.z * .008 + smoothstep(4.4, 5.8, s) * .1, -accel_s.x * .011) * fr, 1.0 - exp(-8.0 * dt))
 	tree.advance(dt)
 	# footsteps from the phase locked cycle
 	if act.is_empty() and grounded and s > .6:
@@ -342,8 +386,27 @@ func _animate(dt: float) -> void:
 var _pv := Vector3.ZERO
 
 # ---------------------------------------------------------------- reactions
+## Critically damped turn: eases in as well as out.
 func turn_to(goal: float, rate: float, dt: float) -> void:
-	yaw = lerp_angle(yaw, goal, 1.0 - exp(-rate * dt))
+	var x := angle_difference(goal, yaw)
+	var y := rate * 1.25
+	var j := yaw_v + x * y
+	var e := exp(-y * dt)
+	yaw = wrapf(goal + (x + j * dt) * e, -PI, PI)
+	yaw_v = (yaw_v - j * y * dt) * e
+
+## Instant change of facing (aiming a strike, blocking); the body follows through Inertia.
+func snap_yaw(y: float) -> void:
+	yaw = y; yaw_v = 0.0; _hl = maxf(_hl, .07)
+
+var vel_a := Vector3.ZERO
+## Same spring for the velocity, so starts and stops ramp instead of jumping.
+func move_to(goal: Vector3, rate: float, dt: float) -> void:
+	var x := vel - goal
+	var j := vel_a + x * rate
+	var e := exp(-rate * dt)
+	vel = goal + (x + j * dt) * e
+	vel_a = (vel_a - j * rate * dt) * e
 
 func yaw_to(p: Vector3) -> float:
 	return atan2(p.x - position.x, p.z - position.z)
@@ -359,18 +422,18 @@ func react(kind: String, from: Vector3, power: float) -> void:
 	match kind:
 		"light":
 			push = away * 2.4 * power
-			play({clip = ["HitChest", "HitHead"][randi() % 2], to = .32, spd = .85, blend = .05, out = .2, name = "hurt", cancel = .28})
+			play({clip = ["HitChest", "HitHead"][randi() % 2], to = .32, spd = .8, hl = .04, out = .1, name = "hurt", cancel = .28})
 		"heavy":
-			push = away * 4.0
+			push = away * 2.6
 			yaw = yaw_to(from)
-			play({clip = "Stagger", to = .95, spd = 1.05, blend = .05, out = .25, name = "stagger"})
+			play({clip = "Reel", to = 1.05, spd = 1.1, hl = .05, out = .12, name = "stagger"})
 		"knock":
 			yaw = yaw_to(from)
-			push = away * 2.0
-			play({clip = "Knockback", from = .03, to = .82, spd = 1.05, blend = .05, name = "knock", iframe = [.12, 9.0]})
+			push = away * 3.4
+			play({clip = "Fall", from = .08, to = 1.2, spd = 1.0, hl = .045, name = "knock", iframe = [.12, 9.0], plant = false})
 
 func get_up() -> void:
-	play({clip = "GetUp", from = .1, to = 1.45, spd = 1.45, blend = .12, name = "getup", iframe = [0.0, .9], cancel = 1.0, out = .25})
+	play({clip = "Rise", from = .5, to = 2.55, spd = 1.9, hl = .13, name = "getup", iframe = [0.0, 1.7], cancel = 2.0, out = .13, plant = false})
 
 func on_vaulted(_by: Fighter) -> void:
 	pass

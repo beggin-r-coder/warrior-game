@@ -119,7 +119,7 @@ func _draw() -> void:
 	if _ban_t > 0.0: _text(Vector2(s.x / 2, s.y * .4), _ban, 64, Color(1, .84, .5, clampf(minf(_ban_t, (2.2 - _ban_t) * 4), 0, 1)))
 	if game.over:
 		draw_rect(Rect2(Vector2.ZERO, s), Color(.05, .02, .01, clampf(game.over_t * .5 - .3, 0, .6)))
-		if game.over_t > 1.0: _text(s / 2, "THAT IS NOT HOW IT HAPPENED", 44, gold); _text(s / 2 + Vector2(0, 48), "tap to rewind the sands", 22, Color(1, .9, .7, .6 + .3 * sin(game.over_t * 4)))
+		if game.over_t > 1.0: _text(s / 2, "THAT IS NOT HOW IT HAPPENED", 44, gold); _text(s / 2 + Vector2(0, 48), "tap to rewind the sands", 22, Color(1, .9, .7, .6 + .3 * sin(game.over_t * 4))); _text(Vector2(s.x / 2, s.y - 20), "Motion capture: mocap.cs.cmu.edu (NSF EIA-0196217) · ACCAD, Ohio State University (CC BY 3.0) · 100STYLE, Ian Mason (CC BY 4.0) · modified", 13, Color(1, .9, .7, .55))
 		return
 	if not _touch:
 		_text(Vector2(s.x / 2, s.y - 22), "WASD move   LMB/J attack   K heavy   RMB/F parry   SHIFT dodge   SPACE vault   Q sands", 16, Color(1, .9, .7, .5)); return

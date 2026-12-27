@@ -2,20 +2,25 @@ class_name Prince extends Fighter
 ## Player controller. All moves are data driven, see MOVES.
 
 const MOVES := {
-	"L1": {clip = "AtkA", to = .43, spd = 1.2, blend = .07, hits = [[.17, .33, 10, "light"]], cancel = .34, rec = "AtkARec"},
-	"L2": {clip = "AtkB", to = .53, spd = 1.2, blend = .05, hits = [[.18, .33, 11, "light"]], cancel = .42, rec = "AtkBRec"},
-	"L3": {clip = "AtkC", to = 1.75, spd = 1.2, blend = .06, hits = [[.08, .25, 6, "light"], [.55, .75, 20, "knock"]], cancel = 1.0, free = 1.15, out = .3},
-	"H1": {clip = "Heavy", from = .1, to = .8, spd = 1.15, blend = .09, hits = [[.33, .56, 16, "light"]], cancel = .64, out = .3},
-	"H2": {clip = "Heavy", from = .78, to = 1.52, spd = 1.15, blend = .06, hits = [[1.04, 1.27, 17, "light"]], cancel = 1.33, out = .3},
-	"H3": {clip = "Heavy", from = 1.5, to = 2.2, spd = 1.15, blend = .06, hits = [[1.66, 1.96, 20, "heavy"]], cancel = 2.05, out = .3},
-	"H4": {clip = "Heavy", from = 2.15, to = 3.5, spd = 1.15, blend = .06, hits = [[2.46, 2.7, 30, "knock"]], slam = 2.62, cancel = 2.95, free = 3.0, out = .35},
-	"DASH": {clip = "Dash", from = .06, to = 1.4, spd = 1.15, blend = .08, hits = [[.25, .42, 20, "knock"]], cancel = .55, free = .75, out = .35, reach = 7.0, warp = 4.0},
-	"COUNTER": {clip = "Heavy", from = 1.52, to = 2.2, spd = 1.35, blend = .05, hits = [[1.66, 1.96, 38, "knock"]], cancel = 2.05, out = .3, reach = 6.0, warp = 4.0},
-	"ROLL": {clip = "Roll", from = .08, to = 1.3, spd = 1.45, blend = .06, iframe = [.08, .85], cancel = .95, free = 1.05, out = .22},
-	"SLIDE": {clip = "SlideStart", from = .05, to = .74, spd = 1.15, blend = .08, iframe = [.1, .7], hits = [[.25, .7, 8, "knock", 1.25]], reach = 0.0, name = "SLIDE"},
-	"SLIDEX": {clip = "SlideExit", to = .48, spd = 1.15, blend = .06, cancel = .2, free = .3, out = .2},
-	"PLUNGE": {clip = "Thrust", from = .22, to = 1.3, spd = 1.3, blend = .08, hold = .36, hits = [[.37, .5, 26, "knock", 2.5]], reach = 0.0, cancel = .62, free = .75, out = .3},
-	"VAULT": {clip = "Roll", from = .1, to = 1.02, spd = 1.25, blend = .07, root = 0.0, iframe = [0.0, 9.0], cancel = .98, out = .2},
+	"L1": {clip = "Slash1", from = .06, to = 1.05, spd = 1.55, hl = .05, hits = [[.3, .6, 10, "light"]], cancel = .66, free = .8, out = .13},
+	"L2": {clip = "Slash2", from = .2, to = 1.2, spd = 1.55, hl = .055, hits = [[.45, .78, 11, "light"]], cancel = .84, free = .98, out = .13},
+	"L3": {clip = "SpinKick", from = .06, to = 1.25, spd = 1.3, hl = .055, hits = [[.42, .62, 22, "knock"]], cancel = .88, free = 1.0, out = .13},
+	"H1": {clip = "Rise1", from = .16, to = 1.35, spd = 1.45, hl = .06, hits = [[.48, .86, 16, "light"]], cancel = .96, free = 1.1, out = .14},
+	"H2": {clip = "Rise2", from = .08, to = 1.2, spd = 1.45, hl = .06, hits = [[.4, .74, 17, "light"]], cancel = .84, free = 1.0, out = .14},
+	"H3": {clip = "SpinSlash", from = .0, to = 1.3, spd = 1.2, hl = .055, hits = [[.24, .62, 20, "heavy"]], cancel = .84, free = 1.0, out = .14},
+	"H4": {clip = "Slam", from = .1, to = 1.65, spd = 1.35, hl = .06, hits = [[.54, .86, 30, "knock"]], slam = .84, cancel = 1.15, free = 1.25, out = .15},
+	"DASH": {clip = "Lunge", from = .1, to = 1.4, spd = 1.2, hl = .06, hits = [[.44, .76, 20, "knock"]], cancel = .86, free = 1.0, out = .14, reach = 7.0, warp = 4.0},
+	"COUNTER": {clip = "Counter", from = .02, to = 1.1, spd = 1.15, hl = .045, hits = [[.17, .42, 38, "knock"]], cancel = .7, free = .85, out = .14, reach = 6.0, warp = 4.0},
+	"ROLL": {clip = "DiveRoll", from = .04, to = 1.78, spd = 1.6, hl = .055, iframe = [.04, 1.25], cancel = 1.32, free = 1.42, out = .1, plant = false},
+	"STEPL": {clip = "StepL", from = .1, to = 1.15, spd = 1.45, hl = .05, iframe = [.1, .7], cancel = .74, free = .85, out = .12, plant = false},
+	"STEPR": {clip = "StepR", from = .1, to = 1.15, spd = 1.45, hl = .05, iframe = [.1, .7], cancel = .74, free = .85, out = .12, plant = false},
+	"SLIDE": {clip = "SlideStart", from = .05, to = .74, spd = 1.1, hl = .07, iframe = [.1, .7], hits = [[.25, .7, 8, "knock", 1.25]], reach = 0.0, plant = false},
+	"SLIDEX": {clip = "SlideExit", to = .48, spd = 1.1, hl = .06, cancel = .2, free = .3, out = .1, plant = false},
+	"PLUNGE": {clip = "Chop", from = .1, to = 1.5, spd = 1.3, hl = .06, hold = .5, hits = [[.51, .8, 26, "knock", 2.5]], reach = 0.0, cancel = .95, free = 1.05, out = .14, plant = false},
+	"VAULT": {clip = "Aerial", coast = false, from = .1, to = 1.0, spd = 1.05, hl = .06, root = 0.0, iframe = [0.0, 9.0], cancel = .98, out = .1, plant = false},
+	"PIVOT": {clip = "Pivot", from = .0, to = 1.05, spd = 1.35, hl = .07, cancel = .3, out = .09, plant = false},
+	"STOP": {clip = "StopRun", from = .0, to = 1.05, spd = 1.15, hl = .08, cancel = 0.0, free = 0.0, out = .16},
+	"SKID": {clip = "StopSprint", from = .12, to = 1.7, spd = 1.25, hl = .08, cancel = 0.0, free = .3, out = .16},
 }
 
 var stick := Vector2.ZERO          # screen space, y down
@@ -54,14 +59,14 @@ func think(dt: float) -> void:
 		vel = Vector3.ZERO
 		return
 	var nm: String = act.get("name", "")
-	if nm == "knock" and act_t >= .81:
+	if nm == "knock" and act_t >= act.to - .001:
 		down_t += dt
 		if down_t > .3 or buffer != "":
 			down_t = 0.0
 			get_up()
 		return
 	if nm == "VAULT":
-		var u := clampf((act_t - .1) / .92, 0, 1)
+		var u := clampf((act_t - .18) / .68, 0, 1)
 		var e := lerpf(u, smoothstep(0, 1, u), .5)
 		position = vault_from.lerp(vault_to, e)
 		position.y = 4.0 * 1.55 * u * (1.0 - u)
@@ -77,10 +82,10 @@ func think(dt: float) -> void:
 			game.shockwave(position + Vector3(sin(yaw), 0, cos(yaw)) * 1.2, 1.0)
 		var early: bool = act.has("hits") and act_t < act.hits[0][0] - .06 and nm != "SLIDE"
 		if grounded and game.block_held and nm != "stagger" and (can_cancel() or early):
-			stop_act(.1); guarding = true
+			stop_act(.07); guarding = true
 		elif grounded and buffer == "dodge" and early: _start(w, m)
 		elif can_cancel() and buffer != "" and grounded: _start(w, m)
-		elif m > .3 and act_t >= act.get("free", 1e9): stop_act(act.get("out", .2))
+		elif m > .3 and act_t >= act.get("free", 1e9): stop_act(act.get("out", .11))
 		return
 	guarding = game.block_held and grounded
 	if buffer != "" and _start(w, m): return
@@ -89,18 +94,32 @@ func think(dt: float) -> void:
 		if m > .2: turn_to(atan2(w.x, w.z), 5.0, dt)
 		return
 	# locomotion
+	var near: bool = target != null and position.distance_to(target.position) < 6.0
+	var lock: bool = near and (guarding or m < .62) and vel.length() < 3.0       # shed speed before squaring up
 	var goal := 0.0
-	if guarding: goal = 1.7 * m
-	elif m > .1: goal = lerpf(1.2, 5.2, clampf((m - .15) / .65, 0, 1))
-	run_t = run_t + dt if m > .9 and not guarding else 0.0
-	if run_t > .8: goal = 7.7
+	if lock: goal = lerpf(.9, 1.75, clampf((m - .15) / .45, 0, 1)) * (.85 if guarding else 1.0) if m > .1 else 0.0
+	elif guarding: goal = 1.5 * m
+	elif m > .1: goal = lerpf(1.1, 4.4, clampf((m - .15) / .65, 0, 1))
+	run_t = run_t + dt if m > .9 and not guarding else run_t - dt * 4.0
+	run_t = clampf(run_t, 0.0, 3.0)
+	if run_t > .9: goal = 5.9
 	var cur := vel.length()
 	var dir := w / m if m > .05 else (vel / cur if cur > .1 else Vector3.ZERO)
-	var steady := 1.0 - exp(-(9.0 if goal > cur else 11.0) * dt)
-	vel = vel.lerp(dir * goal, steady)
-	var lock: bool = target != null and position.distance_to(target.position) < 6.0 and (guarding or m < .62)
-	if lock: turn_to(yaw_to(target.position), 11.0, dt)
-	elif m > .1: turn_to(atan2(w.x, w.z), 13.0, dt)
+	if not lock and not guarding and cur > 3.4:
+		var facing := Vector3(sin(yaw), 0, cos(yaw))
+		if m > .6 and dir.dot(facing) < -.5 and vel.dot(facing) > 3.0:      # plant and turn
+			yaw_v = 0.0; vel = Vector3.ZERO; vel_a = Vector3.ZERO
+			_do("PIVOT"); game.dust(position + facing * .5, 5); game.sfx("roll", position, .5)
+			return
+		if m < .1:                                                         # brake
+			var fast := cur > 5.0
+			_do("SKID" if fast else "STOP")
+			if fast: vel = Vector3.ZERO; vel_a = Vector3.ZERO; game.dust(position + facing * .5, 5)
+			return
+	move_to(dir * goal, 11.0 if goal > cur else (18.0 if guarding else 13.0), dt)
+	if lock: turn_to(yaw_to(target.position), 9.0, dt)
+	elif m > .1: turn_to(atan2(w.x, w.z), 9.5, dt)
+	else: yaw_v = 0.0
 	fx.look = 0.0
 	if target and position.distance_to(target.position) < 8.0:
 		var a := angle_difference(yaw, yaw_to(target.position))
@@ -131,10 +150,19 @@ func _start(w: Vector3, m: float) -> bool:
 			return true
 		"dodge":
 			combo = 0
-			if run_t > .8 and vel.length() > 6.0: _do("SLIDE"); game.sfx("roll", position, 1.0); return true
-			if m > .2: yaw = wy
-			elif target: yaw = yaw_to(target.position) + PI   # neutral dodge leaps away from danger
+			if run_t > .8 and vel.length() > 5.0: _do("SLIDE"); game.sfx("roll", position, 1.0); return true
 			run_t = 0.0
+			var side := 0.0
+			if target and position.distance_to(target.position) < 5.0:
+				var ty := yaw_to(target.position)
+				var off := angle_difference(ty, wy)
+				if m <= .2: side = [-1.0, 1.0][randi() % 2]             # no direction: hop aside, stay facing the enemy
+				elif m < .8 and absf(absf(off) - PI * .5) < .6: side = signf(off)
+				if side != 0.0:
+					yaw = ty
+					_do("STEPL" if side > 0.0 else "STEPR"); game.sfx("roll", position, .7); game.dust(position, 4)
+					return true
+			if m > .2: yaw = wy
 			_do("ROLL"); game.sfx("roll", position, 1.0); game.dust(position, 6)
 			return true
 		"jump":
@@ -147,7 +175,7 @@ func _start(w: Vector3, m: float) -> bool:
 					_vault(to / maxf(d, .01)); return true
 			grounded = false; vy = 6.6; position.y = .01
 			if m > .2: vel = w * maxf(vel.length(), 4.0); yaw = wy
-			play({clip = "JumpStart", from = .06, to = .95, spd = 1.1, blend = .06, cancel = 0.0, name = "JUMP"})
+			play({clip = "Leap", from = .2, to = .86, spd = .85, hl = .07, root = 0.0, cancel = 0.0, name = "JUMP", plant = false})
 			stop_soft = true
 			game.dust(position, 5)
 			return true
@@ -179,31 +207,30 @@ func _do(n: String) -> void:
 	play(a, target)
 
 func on_act_end(a: Dictionary) -> void:
-	if a.has("rec"):
-		play({clip = a.rec, to = .8, spd = 1.1, blend = .07, cancel = .02, free = .12, out = .28, name = "rec"})
-		return
 	match a.get("name", ""):
 		"knock": act_t = a.to; return
 		"SLIDE": _do("SLIDEX"); return
+		"PIVOT":                          # the capture ends facing the other way, already running
+			yaw = wrapf(yaw + PI, -PI, PI); vel = Vector3(sin(yaw), 0, cos(yaw)) * 4.2; vel_a = Vector3.ZERO
+			stop_act(.09); return
 		"JUMP":
 			if not grounded: act_t = a.to - .001; return
 		"VAULT":
 			position = vault_to; position.y = 0
 			yaw = yaw_to(vault_from)
-			stop_act(.18); game.dust(position, 8)
+			stop_act(.1); game.dust(position, 8)
 			counter_t = .9
 			return
-	stop_act(a.get("out", .22))
+	stop_act(a.get("out", .11))
 
 func on_land() -> void:
 	game.dust(position, 8)
 	if act.get("name", "") == "PLUNGE":
-		act.erase("hold"); act = act.duplicate(); act_t = .37
-		tree.set("parameters/ts%s/scale" % "AB"[_slot], 1.3)
+		act.erase("hold"); act = act.duplicate(); act_t = .51
+		tree.set("parameters/ts/scale", 1.3)
 		game.shockwave(position + Vector3(sin(yaw), 0, cos(yaw)) * .9, 1.2)
 	elif not dead:
-		if vel.length() > 2.0: stop_act(.16)
-		else: play({clip = "JumpLand", from = .1, to = .9, spd = 1.5, blend = .05, cancel = .12, free = .2, out = .2, name = "land"})
+		play({clip = "Leap", from = .84, to = 1.14, spd = 1.1, hl = .045, root = 0.0, cancel = .86, free = .98, out = .1, name = "land"})
 		game.sfx("step1", position, 1.0)
 
 ## called by Game before damage is applied; returns "hit", "block", "parry" or "dodge"
@@ -217,6 +244,6 @@ func defend(by: Fighter, _h: Array) -> String:
 func _jump_attack() -> void:
 	grounded = false; vy = 6.6; position.y = .01
 	vel = Vector3(sin(yaw), 0, cos(yaw)) * 2.5
-	play({clip = "JumpStart", from = .06, to = .95, spd = 1.1, blend = .06, cancel = 0.0, name = "JUMP"})
+	play({clip = "Leap", from = .2, to = .86, spd = .85, hl = .07, root = 0.0, cancel = 0.0, name = "JUMP", plant = false})
 	await get_tree().create_timer(.3).timeout
 	if not grounded: _do("PLUNGE"); vy = -2.0

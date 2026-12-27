@@ -55,6 +55,8 @@ func _ready() -> void:
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud)
 	if "nohud" in OS.get_cmdline_user_args(): hud.visible = false
 	if demo: add_child(load("res://dev/bot.gd").new())
+	if "jerk" in OS.get_cmdline_user_args(): add_child(load("res://dev/jerk.gd").new())
+	if "gait" in OS.get_cmdline_user_args(): add_child(load("res://dev/gait.gd").new())
 
 func opponents(f: Fighter) -> Array:
 	return raiders if f == prince else [prince]
@@ -112,7 +114,7 @@ func confine(f: Fighter) -> void:
 		if o == f or o == null or o.dead or absf(o.position.y - f.position.y) > 1.3: continue
 		var d: Vector3 = f.position - o.position; d.y = 0
 		var m: float = f.radius + o.radius
-		if d.length() < m and d.length() > .001: f.position += d.normalized() * (m - d.length()) * .5
+		if d.length() < m and d.length() > .001: f.position += d.normalized() * minf((m - d.length()) * .5, .035)     # ease apart, never teleport
 
 # ------------------------------------------------------------------ combat
 func resolve_hit(by: Fighter, f: Fighter, h: Array) -> void:
@@ -160,7 +162,7 @@ func _hurt(f: Fighter, by: Fighter, dmg: float, kind: String) -> void:
 			if raiders.all(func(r): return r.dead): slowmo(.22, .9); shake(.5)
 		else:
 			f.dead = true; f.guarding = false
-			f.play({clip = "Death", from = .4, to = 2.38, spd = 1.0, blend = .1, name = "pdeath", hold = 2.37}); slowmo(.25, 1.2); over = true; over_t = 0.0
+			f.play({clip = "Fall", from = .02, to = 1.25, spd = .8, hl = .08, name = "pdeath", hold = 1.24, plant = false}); slowmo(.25, 1.2); over = true; over_t = 0.0
 	elif f is Raider and f.act.get("name", "") == "knock":
 		f.flash = 1.0; f.fx.hit(Vector3.UP + Vector3.BACK, 5.0)      # already on the floor: jolt, no new reaction
 	elif kind != "none" and not f.dead:
