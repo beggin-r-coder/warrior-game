@@ -64,7 +64,7 @@ func think(dt: float) -> void:
 	var nm: String = act.get("name", "")
 	if nm == "knock" and act_t >= act.to - .001:
 		down_t += dt
-		if down_t > .3 or buffer != "":
+		if down_t > .1 or buffer != "":
 			down_t = 0.0
 			get_up()
 		return

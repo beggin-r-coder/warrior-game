@@ -24,7 +24,7 @@ var player: AnimationPlayer
 var skel: Skeleton3D
 var fx: BodyFX
 var weapon: Weapon
-var mat: ShaderMaterial
+var mats: Array[ShaderMaterial] = []   # body, head
 var visual: Node3D
 
 var yaw := 0.0
@@ -73,14 +73,10 @@ func _ready() -> void:
 	add_child(visual)
 	player = visual.find_children("*", "AnimationPlayer")[0]
 	skel = visual.find_children("*", "Skeleton3D")[0]
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://shaders/character.gdshader")
-	mat.set_shader_parameter("albedo_tex", load("res://characters/%s_albedo.jpg" % model))
-	mat.set_shader_parameter("normal_tex", load("res://characters/%s_normal.png" % model))
-	mat.set_shader_parameter("orm_tex", load("res://characters/%s_orm.jpg" % model))
-	mat.set_shader_parameter("noise_tex", load("res://env/noise.png"))
+	mats = [_material("", "jpg")]
 	for mi in visual.find_children("*", "MeshInstance3D"):
-		mi.material_override = mat
+		if mi.mesh.get_surface_count() > 1 and mats.size() < 2: mats.append(_material("_head", "png"))
+		for i in mi.mesh.get_surface_count(): mi.set_surface_override_material(i, mats[i])
 		mi.extra_cull_margin = 1.0
 	_build_tree()
 	inertia = Inertia.new(); skel.add_child(inertia); inertia.setup(skel)
@@ -95,6 +91,17 @@ func _ready() -> void:
 	ba.add_child(weapon)
 	weapon.position = Vector3(-.085, -.035, 0)
 	weapon.setup(game)
+
+func _material(part: String, ext: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/character.gdshader")
+	m.set_shader_parameter("albedo_tex", load("res://characters/%s%s_albedo.%s" % [model, part, ext]))
+	m.set_shader_parameter("normal_tex", load("res://characters/%s%s_normal.png" % [model, part]))
+	m.set_shader_parameter("orm_tex", load("res://characters/%s%s_orm.jpg" % [model, part]))
+	m.set_shader_parameter("noise_tex", load("res://env/noise.png"))
+	return m
+
+func tint(what: String, v: float) -> void:
+	for m in mats: m.set_shader_parameter(what, v)
 
 # ---------------------------------------------------------------- animation graph
 ## Idle / 8-way locomotion -> guard overlay -> one action slot. There are no cross-fades between
@@ -238,7 +245,7 @@ func _process(delta: float) -> void:
 		dt *= .04
 		fx.shake = .02
 	flash = maxf(flash - real * 9.0, 0.0)
-	mat.set_shader_parameter("flash", flash)
+	tint("flash", flash)
 	var p0 := position
 	think(dt)
 	_run_action(dt)
@@ -484,7 +491,7 @@ func react(kind: String, from: Vector3, power: float) -> void:
 			play({clip = "KnockBack", from = .04, to = .83, spd = .82, hl = .04, name = "knock", iframe = [.12, 9.0], plant = false})
 
 func get_up() -> void:
-	play({clip = "GetUp", to = 1.5, spd = 1.15, hl = .1, name = "getup", iframe = [0.0, 1.1], cancel = 1.2, out = .13, plant = false})
+	play({clip = "GetUp", from = .2, to = 1.5, spd = 1.15, hl = .1, name = "getup", iframe = [0.0, 1.1], cancel = 1.2, out = .13, plant = false})
 
 func on_vaulted(_by: Fighter) -> void:
 	pass

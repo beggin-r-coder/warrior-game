@@ -34,10 +34,22 @@ var _vi := 0
 var _pools := {}
 var _t := 0.0
 
+## Crisp first: 1080 lines of 3D, the HUD is always native. Phones that cannot hold 50 fps step down by themselves.
+const LINES := [1080.0, 960.0, 864.0, 720.0]
+var _q := 0
+var _slow := 0.0
+func _quality(q: int) -> void:
+	_q = q; _slow = 0.0
+	get_viewport().scaling_3d_scale = clampf(LINES[q] / minf(get_window().size.x, get_window().size.y), .4, 1.0)
+
+func _watch_fps(dt: float) -> void:
+	if _t < 4.0 or dt > .25: return                    # loading, or back from the background
+	_slow = clampf(_slow + (dt if dt > 1.0 / 50.0 else -dt), 0.0, 3.0)
+	if _slow >= 2.5 and _q < LINES.size() - 1: _quality(_q + 1)
+
 func _ready() -> void:
 	randomize()
-	if OS.has_feature("mobile"):   # keep the 3D buffer near 864p, the HUD stays native
-		get_viewport().scaling_3d_scale = clampf(864.0 / minf(get_window().size.x, get_window().size.y), .5, 1.0)
+	if OS.has_feature("mobile"): _quality(0)
 	demo = "demo" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("seed="): seed(int(a.substr(5)))
@@ -56,6 +68,7 @@ func _ready() -> void:
 	if "nohud" in OS.get_cmdline_user_args(): hud.visible = false
 	if demo: add_child(load("res://dev/bot.gd").new())
 	if "jerk" in OS.get_cmdline_user_args(): add_child(load("res://dev/jerk.gd").new())
+	if "joints" in OS.get_cmdline_user_args(): add_child(load("res://dev/joints.gd").new())
 	if "clothtest" in OS.get_cmdline_user_args(): add_child(load("res://dev/cloth_test.gd").new())
 	if "gait" in OS.get_cmdline_user_args(): add_child(load("res://dev/gait.gd").new())
 
@@ -195,6 +208,7 @@ func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, .01)
 	_t += real
 	slow_t -= real; hits_t -= real
+	if OS.has_feature("mobile"): _watch_fps(real)
 	if hits_t <= 0.0: hits = 0
 	var goal := slow if slow_t > 0.0 else 1.0
 	if sands_t > 0.0:
@@ -205,7 +219,7 @@ func _process(delta: float) -> void:
 	sands_k = move_toward(sands_k, 1.0 if sands_t > 0.0 else 0.0, real * 4.0)
 	Engine.time_scale = lerpf(Engine.time_scale, goal, 1.0 - exp(-22.0 * real))
 	prince.tscale = lerpf(1.0, .85 / maxf(Engine.time_scale, .1), sands_k) if sands_t > 0.0 and slow_t <= 0.0 else 1.0
-	prince.mat.set_shader_parameter("sands", sands_k)
+	prince.tint("sands", sands_k)
 	env.adjustment_saturation = lerpf(1.08, .45, sands_k)
 	if over:
 		over_t += real

@@ -32,7 +32,7 @@ func _ready() -> void:
 	super()
 	cloth.sub = 1.0 / 55.0
 	combat = 1.0
-	mat.set_shader_parameter("dissolve", 1.0)
+	tint("dissolve", 1.0)
 	play({clip = "Taunt", from = .2, to = 2.2, spd = 1.5, hl = 0.0, out = .14, name = "intro", iframe = [0.0, .7]})
 	strafe = [-1.0, 1.0][randi() % 2]; wait = randf_range(.3, 1.4); ring = randf_range(2.9, 4.3)
 
@@ -52,12 +52,12 @@ func think(dt: float) -> void:
 	if dead:
 		vel = Vector3.ZERO
 		if act.is_empty() or act_t >= act.to - .02: dis += dt * .55
-		mat.set_shader_parameter("dissolve", clampf(dis, 0, 1))
+		tint("dissolve", clampf(dis, 0, 1))
 		if dis > .05 and not act_hit.has("sand"):
 			act_hit["sand"] = true; game.sand_burst(position - Vector3(sin(yaw), 0, cos(yaw)) * .5)
 		if dis > 1.05: game.remove_fighter(self)
 		return
-	mat.set_shader_parameter("dissolve", intro)
+	tint("dissolve", intro)
 	var to := foe.position - position; to.y = 0
 	var d := to.length()
 	var dir := to / maxf(d, .01)
@@ -67,7 +67,7 @@ func think(dt: float) -> void:
 		vel = vel.lerp(Vector3.ZERO, 1.0 - exp(-12.0 * dt))
 		if nm == "knock" and act_t >= act.to - .001:
 			down_t += dt
-			if down_t > .55: down_t = 0.0; get_up()
+			if down_t > .3: down_t = 0.0; get_up()
 		elif act.has("link") and act_t >= act.link:      # flow straight into the return cut
 			act.erase("link")
 			if d < 3.0 and randf() < .6 and not foe.dead: _attack("SLASH2")

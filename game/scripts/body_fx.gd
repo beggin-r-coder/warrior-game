@@ -139,6 +139,7 @@ func _process_modification() -> void:
 			for s in ["LeftShoulder", "RightShoulder"]:
 				var sg := 1.0 if s == "LeftShoulder" else -1.0
 				sk.set_bone_pose_rotation(_b[s], Quaternion(Vector3.BACK, sg * (br * 1.5 + .01 * _t.x)) * sk.get_bone_pose_rotation(_b[s]))
+	_back(sk)
 	if _arm.length_squared() > 1e-7:
 		var torso := Basis.from_euler(_t)
 		for s in ["LeftArm", "LeftForeArm"]:
@@ -146,6 +147,17 @@ func _process_modification() -> void:
 			c.basis = Basis.from_euler(_arm * (1.0 if s == "LeftArm" else 1.7)) * torso * arms[s]
 			sk.set_bone_global_pose(_b[s], c)
 	_neck(sk)
+
+## A back folds about 60 degrees, spread over all its joints, however many layers push on it.
+func _back(sk: Skeleton3D) -> void:
+	var b := [_b.Spine, _b.Spine1, _b.Spine2]
+	var r: Quaternion = sk.get_bone_pose_rotation(b[0]) * sk.get_bone_pose_rotation(b[1]) * sk.get_bone_pose_rotation(b[2])
+	if r.w < 0.0: r = -r
+	var st := _swing_twist(r)
+	var sw := _limit(st[0], 1.08)
+	if sw.angle_to(st[0]) < .01: return
+	var k := Quaternion.IDENTITY.slerp(sw * st[1], .334)
+	for i in b: sk.set_bone_pose_rotation(i, k)
 
 func _neck(sk: Skeleton3D) -> void:
 	var c := sk.get_bone_global_pose(_b.Spine2).basis.orthonormalized()

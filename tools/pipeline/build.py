@@ -365,8 +365,8 @@ def finish():
         up=(rest[names.index('RightHandIndex1')]-rest[names.index('RightHandPinky1')]); up/=np.linalg.norm(up)
         tp=Pw[r]+Rw[r]@(up*.95); sp=np.linalg.norm(np.diff(tp,axis=0),axis=1)*FPS
         tip[nm]=[int(x) for x in sp]; meta.setdefault(out,{})[nm]={'len':round(float(a['t'][-1]),3),'speed':round(a['speed'],3),'root':a['root'][-1].round(3).tolist()}
-    j={'asset':{'version':'2.0','generator':'warrior pipeline'},'scene':0,'scenes':[{'nodes':[nb+1]}],'nodes':nodes,'meshes':[{'name':out,'primitives':[{'attributes':att,'indices':idx,'material':0}]}],
-      'materials':[{'name':out,'pbrMetallicRoughness':{'roughnessFactor':.8,'metallicFactor':0}}],'skins':[{'joints':list(range(len(names))),'inverseBindMatrices':sk_ibm,'skeleton':0}],'animations':anims,'accessors':w.a,'bufferViews':w.v,'buffers':[{'byteLength':len(w.b)}]}
+    j={'asset':{'version':'2.0','generator':'warrior pipeline'},'scene':0,'scenes':[{'nodes':[nb+1]}],'nodes':nodes,'meshes':[{'name':out,'primitives':[{'attributes':att,'indices':q,'material':m} for m,q in enumerate(idx)]}],
+      'materials':[{'name':out+x,'pbrMetallicRoughness':{'roughnessFactor':.8,'metallicFactor':0}} for x in('','_head')[:len(idx)]],'skins':[{'joints':list(range(len(names))),'inverseBindMatrices':sk_ibm,'skeleton':0}],'animations':anims,'accessors':w.a,'bufferViews':w.v,'buffers':[{'byteLength':len(w.b)}]}
     js=json.dumps(j,separators=(',',':')).encode(); js+=b' '*(-len(js)%4); w.b+=b'\0'*(-len(w.b)%4)
     open(f'{OUT}/{out}.glb','wb').write(struct.pack('<III',0x46546C67,2,28+len(js)+len(w.b))+struct.pack('<II',len(js),0x4E4F534A)+js+struct.pack('<II',len(w.b),0x004E4942)+bytes(w.b))
 
@@ -411,7 +411,8 @@ for name,out,H,yt,yb in(('persian','prince',1.80/.98,.525,.31),('enemy1','raider
     _,fi,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); vv=lv[fi]; inv=inv.ravel()
     w=Writer(); att={'POSITION':w.add((C[vv]*H).astype('<f4'),'VEC3',5126,34962,True),'NORMAL':w.add(N[vv].astype('<f4'),'VEC3',5126,34962),'TEXCOORD_0':w.add(np.stack([uv[fi][:,0],1-uv[fi][:,1]],1).astype('<f4'),'VEC2',5126,34962),
       'JOINTS_0':w.add(ji[vv].astype('<u2'),'VEC4',5123,34962),'WEIGHTS_0':w.add(jw[vv].astype('<f4'),'VEC4',5126,34962)}
-    idx=w.add(inv.astype('<u4'),'SCALAR',5125,34963); print(' verts',len(vv),'tris',len(inv)//3,'bones',len(names))
+    hd=(part[M['lv'][M['tri']]].reshape(-1,3)[:,0]==0) if own else np.zeros(len(inv)//3,bool)      # surface 1: head, with its own texture
+    idx=[w.add(inv.reshape(-1,3)[q].ravel().astype('<u4'),'SCALAR',5125,34963) for q in(~hd,hd) if q.any()]; print(' verts',len(vv),'tris',len(inv)//3,'bones',len(names))
     ibm=np.tile(np.eye(4),(len(names),1,1)); ibm[:,:3,3]=-rest; sk_ibm=w.add(ibm.transpose(0,2,1).reshape(-1,16).astype('<f4'),'MAT4',5126)
     nodes=[{'name':n,'translation':(rest[i]-(rest[par[i]] if par[i]>=0 else 0)).tolist()} for i,n in enumerate(names)]
     for i,p in enumerate(par):

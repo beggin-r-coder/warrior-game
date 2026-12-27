@@ -10,10 +10,11 @@ uniform float sands = 0.0;
 varying vec3 wp;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz; }
 void fragment(){
-	vec3 a = texture(albedo_tex, UV).rgb;
-	vec3 o = texture(orm_tex, UV).rgb;
-	ALBEDO = a * 1.25; ROUGHNESS = clamp(o.g * 1.1, 0.45, 1.0); METALLIC = o.b * 0.75;
-	NORMAL_MAP = texture(normal_tex, UV).rgb; NORMAL_MAP_DEPTH = 0.9;
+	// a negative mip bias keeps stitches and strands crisp at the distance of the game camera
+	vec3 a = texture(albedo_tex, UV, -0.7).rgb;
+	vec3 o = texture(orm_tex, UV, -0.5).rgb;
+	ALBEDO = a * 1.25; ROUGHNESS = clamp(o.g * 1.1, 0.2, 1.0); SPECULAR = 0.5 * o.r; METALLIC = o.b * 0.75;
+	NORMAL_MAP = texture(normal_tex, UV, -0.5).rgb; NORMAL_MAP_DEPTH = 1.0;
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.5);
 	vec3 e = vec3(1.0, 0.62, 0.34) * f * 0.10;
 	e += vec3(1.0, 0.72, 0.5) * flash * (0.05 + f * 0.55);
