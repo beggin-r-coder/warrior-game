@@ -158,6 +158,7 @@ def skirt(C,tv,wt,J,A,ytop,ybot,cloth=None):
     pos=[np.array([c[0]+np.sin(2*np.pi*a/COL)*R[a,b],ytop-(ytop-ybot)*b/(ROW-1),c[2]+np.cos(2*np.pi*a/COL)*R[a,b]]) for a in range(COL) for b in range(ROW)]
     print(' skirt verts',int(m.sum()),'grid radius top/hem',np.round(R[:,0].mean(),3),np.round(R[:,-1].mean(),3))
     return sk,W2,pos
+EDGE={'Slash3':(0,.2,.46,-175)}   # cuts drawn with the back of the blade: turn the wrist until t1, back to normal at t2, degrees about the blade
 RUN={'Run':(.62,4.7,14.),'Sprint':(.79,6.3,9.)}   # the sprint is animated for 8 m/s: stride scale, speed it is meant for, degrees more upright
 CLIPS=[('Run',1,'Sprint_Loop',1,1),('Sprint',1,'Sprint_Loop',1,1), # sword work is artist-made (no free capture of a trained swordsman exists); everything else is motion capture, see clips.py
 ('Guard',1,'Sword_Idle',1,0),('Slash1',2,'Sword_Regular_A+Sword_Regular_A_Rec',0,0),('Slash2',2,'Sword_Regular_B+Sword_Regular_B_Rec',0,0),('Slash3',2,'Sword_Regular_C',0,0),
@@ -341,6 +342,10 @@ def retarget(J,H,names,par,rest,only=None):
             for n in names:
                 if not any(x in n for x in('Root','Leg','Foot','Toe')): Rw[:,ni[n]]=B@Rw[:,ni[n]]
             mid[:,1]=mid[:,1].mean()+(mid[:,1]-mid[:,1].mean())*.7+.03     # shorter strides: taller, less bounce
+        if nm in EDGE:
+            t0,t1,t2,deg=EDGE[nm]; w=1-np.clip((t-t1)/(t2-t1),0,1); w=w*w*(3-2*w); z=Rw[:,ni['RightHand'],:,2]; B=Rot.from_rotvec(z*(np.radians(deg)*w)[:,None]).as_matrix()
+            for n in names:
+                if n.startswith('RightHand'): Rw[:,ni[n]]=B@Rw[:,ni[n]]
         offm=(rest[ni['LeftUpLeg']]+rest[ni['RightUpLeg']])/2-rest[ni['Hips']]
         hips=mid-(Rw[:,ni['Hips']]@offm)
         legik(Rw,hips,{sd:G1(P[:,gi('foot_'+q)]*s+[0,dy,0],1.5,axis=0,mode='nearest') if not loop else P[:,gi('foot_'+q)]*s+[0,dy,0] for sd,q in(('Left','l'),('Right','r'))},ni,rest)

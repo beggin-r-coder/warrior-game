@@ -49,13 +49,13 @@ def blade(r,Rw,h,o,t0,wr):
     for i,m in enumerate(r.names):
         if m.startswith('RightHand') and i!=H: Rw[:,i]=R
 def carry(names,par,rest,Rw,k=1.,swing=.22,loop=False):
-    """Nobody pumps a drawn sword in front of his face. The sword arm hangs low and slightly back, moves a little with the
-    chest, elbow bowed out (that is how an arm turns a blade backwards), and the blade trails steadily behind the hip. World rotations in, facing +Z. k: weight, scalar or per frame."""
+    """Nobody pumps a drawn sword in front of his face. The sword is carried ready: elbow by the ribs, forearm ahead, the blade
+    pointing steadily forward and a little up, edge down; the arm moves a little with the chest. World rotations in, facing +Z. k: weight, scalar or per frame."""
     ni={n:i for i,n in enumerate(names)}; n=len(Rw); k=np.broadcast_to(np.asarray(k,float),(n,)); un=lambda v:v/np.linalg.norm(v,axis=-1,keepdims=True)
     A,F,H=ni['RightArm'],ni['RightForeArm'],ni['RightHand']; C=Rw[:,ni['Spine2']]; hp=Rw[:,ni['Hips'],:,2]; hd=np.arctan2(C[:,0,2]+hp[:,0],C[:,2,2]+hp[:,2]); hd=np.unwrap(hd); hd=np.full(n,hd.mean()) if loop else G1(hd,6,mode='nearest')
     y0=np.arctan2(C[:,0,2],C[:,2,2]); y=hd+.6*np.angle(np.exp(1j*(y0-hd))); Y=Rot.from_euler('y',y[:,None]).as_matrix(); Yh=Rot.from_euler('y',(hd+.12*np.angle(np.exp(1j*(y0-hd))))[:,None]).as_matrix()
     ra,rf=rest[F]-rest[A],rest[H]-rest[F]; ua=un(np.einsum('kji,kj->ki',Y,Rw[:,A]@ra)); fa=un(np.einsum('kji,kj->ki',Y,Rw[:,F]@rf)); d=lambda t,o:un(np.array(t)/np.linalg.norm(t)+swing*(o-o.mean(0)))
-    U=np.einsum('kij,kj->ki',Y,d((-.58,-.72,-.38),ua)); V=np.einsum('kij,kj->ki',Y,d((.06,-.97,-.02),fa)); D=Yh@un(np.array((-.14,-.36,-.92)))
+    U=np.einsum('kij,kj->ki',Y,d((-.36,-.86,-.30),ua)); V=np.einsum('kij,kj->ki',Y,d((-.14,-.48,.86),fa)); D=Yh@un(np.array((-.20,.34,.92)))
     hx=un(np.cross(U,V)); fr=lambda a,b:(lambda b:np.stack([a,b,np.cross(a,b)],-1))(un(b-a*(a*b).sum(-1,keepdims=True))); up=np.array([[0,1.,0]])   # hinge of the elbow sets the roll
     Ra=fr(U,hx)@fr(un(ra)[None],up)[0].T; Rf=fr(V,hx)@fr(un(rf)[None],up)[0].T; X=-un(V-D*(V*D).sum(1,keepdims=True)); Rh=np.stack([X,np.cross(D,X),D],-1)
     def mix(a,b): return Rot.from_rotvec(Rot.from_matrix(b@a.transpose(0,2,1)).as_rotvec()*k[:,None]).as_matrix()@a
