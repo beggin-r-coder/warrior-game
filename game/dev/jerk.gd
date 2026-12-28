@@ -1,12 +1,13 @@
 extends Node
 ## `-- demo jerk`: measures animation smoothness on the final (post-modifier) pose.
 ##   pop  = change of a joint's world velocity between two frames (m/s); real bodies stay low
-##   skid = horizontal speed of a foot that is on the floor (m/s), locomotion only
+##   skid = horizontal speed of the ball of a foot that is on the floor (m/s), locomotion only
 const J := ["LeftHand", "RightHand", "Head", "LeftFoot", "RightFoot"]
 var g: Game
 var st := {}
 var pops: Array[float] = []
 var skid: Array[float] = []
+var by := {}          # the same, by travel speed (m/s)
 var worst := {}
 var hist := []; var tr := 0
 func _ready() -> void: g = get_parent()
@@ -44,7 +45,11 @@ func _on(f: Fighter) -> void:
 		if f.act.is_empty() and f.grounded:
 			for i in [3, 4]:
 				var tw: Vector3 = f.skel.global_transform * f.skel.get_bone_global_pose(f.skel.find_bone("LeftToeBase" if i == 3 else "RightToeBase")).origin
-				if tw.y < .055 and p[i].y < .13: skid.append(Vector2(v[i].x, v[i].z).length())
+				var on: bool = tw.y < .055 and p[i].y < .13; var tk := "t%d" % i; var tp = s.get(tk); s[tk] = tw if on else null
+				if on and tp != null:      # the ball of the foot (the ankle travels while the heel lifts)
+					skid.append(Vector2(tw.x - tp.x, tw.z - tp.z).length() / dt); var bk: int = int(f.planar_speed())
+					if not by.has(bk): by[bk] = []
+					by[bk].append(skid[-1])
 	if f == g.prince and "trace" in OS.get_cmdline_user_args():
 		var o := []
 		for b in [0, 14, 15, 16, 18, 19, 20]: o.append(snappedf(f.inertia._off[b].length(), .01))
@@ -56,4 +61,6 @@ func _exit_tree() -> void:
 	pops.sort(); skid.sort()
 	var c := func(t: float) -> float: return pops.filter(func(x): return x > t).size() * 6000.0 / pops.size()
 	print("JERK frames=%d pop median=%.2f p95=%.2f p99=%.2f | per 100 s: >3:%.0f >5:%.0f >10:%.0f | skid median=%.2f mean=%.2f p90=%.2f" % [pops.size(), pops[pops.size() / 2], pops[int(pops.size() * .95)], pops[int(pops.size() * .99)], c.call(3.0), c.call(5.0), c.call(10.0), skid[skid.size() / 2], skid.reduce(func(a, b): return a + b) / skid.size(), skid[int(skid.size() * .9)]])
+	var ks := by.keys(); ks.sort()
+	for k in ks: by[k].sort(); print("SKID at %d m/s: n=%d median=%.2f p90=%.2f" % [k, by[k].size(), by[k][by[k].size() / 2], by[k][int(by[k].size() * .9)]])
 	print("WORST ", worst)

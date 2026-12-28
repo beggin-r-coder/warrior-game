@@ -158,7 +158,8 @@ def skirt(C,tv,wt,J,A,ytop,ybot,cloth=None):
     pos=[np.array([c[0]+np.sin(2*np.pi*a/COL)*R[a,b],ytop-(ytop-ybot)*b/(ROW-1),c[2]+np.cos(2*np.pi*a/COL)*R[a,b]]) for a in range(COL) for b in range(ROW)]
     print(' skirt verts',int(m.sum()),'grid radius top/hem',np.round(R[:,0].mean(),3),np.round(R[:,-1].mean(),3))
     return sk,W2,pos
-CLIPS=[ # sword work is artist-made (no free capture of a trained swordsman exists); everything else is motion capture, see clips.py
+RUN={'Run':(.62,4.7,14.),'Sprint':(.79,6.3,9.)}   # the sprint is animated for 8 m/s: stride scale, speed it is meant for, degrees more upright
+CLIPS=[('Run',1,'Sprint_Loop',1,1),('Sprint',1,'Sprint_Loop',1,1), # sword work is artist-made (no free capture of a trained swordsman exists); everything else is motion capture, see clips.py
 ('Guard',1,'Sword_Idle',1,0),('Slash1',2,'Sword_Regular_A+Sword_Regular_A_Rec',0,0),('Slash2',2,'Sword_Regular_B+Sword_Regular_B_Rec',0,0),('Slash3',2,'Sword_Regular_C',0,0),
 ('Heavy',2,'Sword_Heavy_Combo',0,0),('Dash',2,'Sword_Dash',0,0),('Stab',1,'Sword_Attack',0,0),('Hook',2,'Melee_Hook+Melee_Hook_Rec',0,0),('KnockBack',2,'Hit_Knockback',0,0),('GetUp',2,'LayToIdle',0,0),
 ('Block',2,'Sword_Block',0,0),('GuardBreak',2,'Idle_Shield_Break',0,0),('SlideStart',2,'Slide_Start',0,0),('SlideExit',2,'Slide_Exit',0,0)]
@@ -278,6 +279,32 @@ def sample2(g,cl):
         if out is None: out=[R,P,t]; continue
         P=P+(out[1][-1:,ri:ri+1]-P[:1,ri:ri+1])*[1,0,1]; out=[np.concatenate([out[0],R[1:]]),np.concatenate([out[1],P[1:]]),np.concatenate([out[2],out[2][-1]+t[1:]])]
     return out
+DUTY={'Run':.26,'Sprint':.22}      # share of the stride a foot spends on the ground
+def plant(a,nm,stride,names,par,rest):
+    """The drawn feet glide with the body when they touch down. Lock the ball of each foot to the floor at exactly the travel speed
+    for its stance, roll over it, and bend the swing so that it leaves and lands with matching speed."""
+    ni={x:i for i,x in enumerate(names)}; K=len(a['q']); n=(K-1)//2; Rl=Rot.from_quat(a['q'][:n].reshape(-1,4)).as_matrix().reshape(n,len(names),3,3); Rw=np.empty_like(Rl); Pw=np.zeros((n,len(names),3)); hips=a['hips'][:n].copy()
+    for i in range(len(names)):
+        Rw[:,i]=Rl[:,i] if par[i]<0 else Rw[:,par[i]]@Rl[:,i]
+        if par[i]>=0: Pw[:,i]=hips if names[i]=='Hips' else Pw[:,par[i]]+Rw[:,par[i]]@(rest[i]-rest[par[i]])
+    F={}
+    for sd in('Left','Right'):
+        f,b=ni[sd+'Foot'],ni[sd+'ToeBase']; T=Pw[:,b].copy(); er=np.minimum(T[:,1]-rest[b][1],Pw[:,f][:,1]-rest[f][1]); low=np.where(er<er.min()+.045)[0]; ph=np.angle(np.exp(2j*np.pi*low/n).mean())%(2*np.pi)*n/(2*np.pi)
+        w=int(round(DUTY[nm]*n)); k0=int(round(ph-w/2)); k=np.arange(k0,k0+w+1); m=k%n; z=T[m,2]; v=stride/n; line=(np.arange(w+1)-w/2)*-v; line-=.05                 # lands just ahead of the body, pushes off far behind it
+        new=T.copy(); new[m,2]=line; new[m,1]=T[m,1]-er[m]; new[m,0]=T[m,0].mean()
+        # swing: the drawn path, bent only near lift-off and landing so that position and speed match there
+        s=np.arange(1,n-w); u=(s/(n-w))[:,None]; j=(k0+w+s)%n; i0,i1=(k0+w)%n,k0%n; g=lambda i:(T[(i+1)%n]-T[(i-1)%n])/2; h=.45*(n-w)
+        def fade(x,d,sl): x=np.clip(x,0,1)[:,None]; return (2*x**3-3*x**2+1)*d+(x**3-2*x**2+x)*sl*h
+        s0,s1=np.array([0,0,-v])-g(i0),-(np.array([0,0,-v])-g(i1)); s0[1]=s1[1]=0
+        new[j]=T[j]+fade(s/h,new[i0]-T[i0],s0)+fade((n-w-s)/h,new[i1]-T[i1],s1); top=line[0]+.07; new[j,2]=np.where(new[j,2]>top-.05,top-.05*np.exp(-(new[j,2]-top+.05)/.05),new[j,2])
+        lift=np.sin(np.pi*u[:,0])*.03; new[j,1]=np.maximum(new[j,1],rest[b][1]+lift)
+        F[sd]=new-Rw[:,f]@(rest[b]-rest[f]); F[sd][:,1]+=np.maximum(rest[f][1]-F[sd][:,1],0)
+        reach=np.linalg.norm(F[sd]-hips-Rw[:,ni['Hips']]@(rest[ni[sd+'UpLeg']]-rest[ni['Hips']]),axis=1); print('   plant',nm,sd,'frames',k0,w,'z %.2f..%.2f'%(line[0],line[-1]),'reach %.2f of %.2f'%(reach.max(),np.linalg.norm(rest[ni[sd+'Leg']]-rest[ni[sd+'UpLeg']])+np.linalg.norm(rest[f]-rest[ni[sd+'Leg']])))
+    legik(Rw,hips,F,ni,rest)
+    for i in range(len(names)): Rl[:,i]=Rw[:,i] if par[i]<0 else Rw[:,par[i]].transpose(0,2,1)@Rw[:,i]
+    q=Rot.from_matrix(Rl.reshape(-1,3,3)).as_quat().reshape(n,-1,4); q=np.concatenate([q,q,q[:1]])
+    for k in range(1,K): e=(q[k]*q[k-1]).sum(-1)<0; q[k][e]*=-1
+    a['q']=q
 def retarget(J,H,names,par,rest,only=None):
     out_name=globals()['out']; out={}; g1=UAL[1]; A=restalign(g1,J)
     th=lambda P,a:np.linalg.norm
@@ -309,9 +336,18 @@ def retarget(J,H,names,par,rest,only=None):
         mid=(P[:,gi('thigh_l')]+P[:,gi('thigh_r')])/2*s+[0,dy,0]
         if nm not in('Block','BlockHold'):
             Rw=follow(Rw,names,par,loop); mid=mid if loop else G1(mid,2.4,axis=0,mode='nearest')
+        if nm in RUN:
+            stp,_,upr=RUN[nm]; P=P.copy(); P[:,gi('foot_l'),2]*=stp; P[:,gi('foot_r'),2]*=stp; B=Rot.from_euler('x',-upr,degrees=True).as_matrix()
+            for n in names:
+                if not any(x in n for x in('Root','Leg','Foot','Toe')): Rw[:,ni[n]]=B@Rw[:,ni[n]]
+            mid[:,1]=mid[:,1].mean()+(mid[:,1]-mid[:,1].mean())*.7+.03     # shorter strides: taller, less bounce
         offm=(rest[ni['LeftUpLeg']]+rest[ni['RightUpLeg']])/2-rest[ni['Hips']]
         hips=mid-(Rw[:,ni['Hips']]@offm)
         legik(Rw,hips,{sd:G1(P[:,gi('foot_'+q)]*s+[0,dy,0],1.5,axis=0,mode='nearest') if not loop else P[:,gi('foot_'+q)]*s+[0,dy,0] for sd,q in(('Left','l'),('Right','r'))},ni,rest)
+        if nm in RUN:
+            clips.carry(names,par,rest,Rw,loop=True)
+            for n in names:
+                if n in grip: Rw[:,ni[n]]=Rw[:,par[ni[n]]]@grip[n]
         for i,n in enumerate(names):
             if n.startswith('Skirt'): Rw[:,i]=Rw[:,ni['Hips']]
         Rl=np.empty_like(Rw)
@@ -319,18 +355,20 @@ def retarget(J,H,names,par,rest,only=None):
         q=Rot.from_matrix(Rl.reshape(-1,3,3)).as_quat().reshape(K,-1,4)
         for k in range(1,K):
             fl=(q[k]*q[k-1]).sum(-1)<0; q[k][fl]*=-1
-        if nm in('Walk','Jog','Sprint'):
-            # normalise to a 1 s cycle that starts with the left foot furthest forward -> phase-locked blends
+        if nm in RUN:
+            # normalise to 1 s per cycle, two cycles like the captured gaits, that starts with the left foot furthest forward -> phase-locked blends
             n=K-1; d=[(Rw[k,ni['Hips']].T@(hips[k]+Rw[k,ni['LeftUpLeg']]@(rest[ni['LeftLeg']]-rest[ni['LeftUpLeg']])+Rw[k,ni['LeftLeg']]@(rest[ni['LeftFoot']]-rest[ni['LeftLeg']])-hips[k]))[2] for k in range(n)]
             k0=int(np.argmax(d)); o=[(k0+k)%n for k in range(n)]+[k0]; q=q[o]; hips=hips[o]
             for k in range(1,K): 
                 fl=(q[k]*q[k-1]).sum(-1)<0; q[k][fl]*=-1
-            stride=np.linalg.norm(vel)*s*t[-1]; print('  stride',nm,round(float(stride),3),'len',t[-1].round(3)); t=t/t[-1]
+            stride=np.linalg.norm(vel)*s*t[-1]*RUN[nm][0]; print('  GAIT',nm,(round(float(stride),3),RUN[nm][1])); q=np.concatenate([q[:-1],q]); hips=np.concatenate([hips[:-1],hips]); K=len(q); t=np.linspace(0,2,K)
         if nm=='Block':
             h=9; out['BlockHold']=dict(t=np.array([0,1.]),q=q[[h,h]],hips=hips[[h,h]],root=np.zeros((2,3)),loop=1,speed=0)
         out[nm]=dict(t=t,q=q,hips=hips,root=np.zeros((K,3)) if inpl else rr*s*[1,0,1],loop=loop,speed=float(np.linalg.norm(vel)*s) if inpl else 0)
+        if nm in RUN: out[nm]['stride']=float(stride)
     reactions(out,names,par,rest,ni)
     for k in out: anatomy.fix(out[k],names,par,rest)
+    for k in RUN: plant(out[k],k,out[k]['stride'],names,par,rest)
     print('  worst pronation',sorted(((round(a['pron'+s]),k,s) for k,a in out.items() for s in('Left','Right')),reverse=True)[:6])
     return out
 class Writer:

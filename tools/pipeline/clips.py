@@ -21,7 +21,7 @@ LOOP={ # candidates for loop start / end windows
 'Idle':('px:Neutral_ID',(1,3),(8,11),dict(face='mean')),
 }
 GAIT={ # direction of travel (deg from facing), wanted strides
-'Walk':('px:Proud_FW',0,2),'Stride':(['px:Rushed_FW','px:Angry_FW','px:Rushed_FR','px:Angry_FR','px:Neutral_FR','px:Male2_B3_Walk'],0,2),'Run':('cmu:127_08',0,1),'Back':(['px:%s_%s'%(a,b) for a in('Rushed','Angry','Neutral','BentKnees','Heavyset') for b in('BW','BR')]+['px:Male1_C07_RunBack','px:Male1_B6_WalkBackwards'],180,2),
+'Walk':('px:Proud_FW',0,2),'Stride':(['px:Rushed_FW','px:Angry_FW','px:Rushed_FR','px:Angry_FR','px:Neutral_FR','px:Male2_B3_Walk'],0,2),'Back':(['px:%s_%s'%(a,b) for a in('Rushed','Angry','Neutral','BentKnees','Heavyset') for b in('BW','BR')]+['px:Male1_C07_RunBack','px:Male1_B6_WalkBackwards'],180,2),
 'SideL':(['px:%s_%s'%(a,b) for a in('Rushed','Angry','Neutral','BentKnees','Heavyset','Cat','Proud','StartStop') for b in('SW','SR')],90,2),
 }
 def blade(r,Rw,h,o,t0,wr):
@@ -48,12 +48,28 @@ def blade(r,Rw,h,o,t0,wr):
     d=Rot.from_matrix(R@Rw[:,H].transpose(0,2,1)); Rw[:,H]=R
     for i,m in enumerate(r.names):
         if m.startswith('RightHand') and i!=H: Rw[:,i]=R
+def carry(names,par,rest,Rw,k=1.,swing=.22,loop=False):
+    """Nobody pumps a drawn sword in front of his face. The sword arm hangs low and slightly back, moves a little with the
+    chest, elbow bowed out (that is how an arm turns a blade backwards), and the blade trails steadily behind the hip. World rotations in, facing +Z. k: weight, scalar or per frame."""
+    ni={n:i for i,n in enumerate(names)}; n=len(Rw); k=np.broadcast_to(np.asarray(k,float),(n,)); un=lambda v:v/np.linalg.norm(v,axis=-1,keepdims=True)
+    A,F,H=ni['RightArm'],ni['RightForeArm'],ni['RightHand']; C=Rw[:,ni['Spine2']]; hp=Rw[:,ni['Hips'],:,2]; hd=np.arctan2(C[:,0,2]+hp[:,0],C[:,2,2]+hp[:,2]); hd=np.unwrap(hd); hd=np.full(n,hd.mean()) if loop else G1(hd,6,mode='nearest')
+    y0=np.arctan2(C[:,0,2],C[:,2,2]); y=hd+.6*np.angle(np.exp(1j*(y0-hd))); Y=Rot.from_euler('y',y[:,None]).as_matrix(); Yh=Rot.from_euler('y',(hd+.12*np.angle(np.exp(1j*(y0-hd))))[:,None]).as_matrix()
+    ra,rf=rest[F]-rest[A],rest[H]-rest[F]; ua=un(np.einsum('kji,kj->ki',Y,Rw[:,A]@ra)); fa=un(np.einsum('kji,kj->ki',Y,Rw[:,F]@rf)); d=lambda t,o:un(np.array(t)/np.linalg.norm(t)+swing*(o-o.mean(0)))
+    U=np.einsum('kij,kj->ki',Y,d((-.58,-.72,-.38),ua)); V=np.einsum('kij,kj->ki',Y,d((.06,-.97,-.02),fa)); D=Yh@un(np.array((-.14,-.36,-.92)))
+    hx=un(np.cross(U,V)); fr=lambda a,b:(lambda b:np.stack([a,b,np.cross(a,b)],-1))(un(b-a*(a*b).sum(-1,keepdims=True))); up=np.array([[0,1.,0]])   # hinge of the elbow sets the roll
+    Ra=fr(U,hx)@fr(un(ra)[None],up)[0].T; Rf=fr(V,hx)@fr(un(rf)[None],up)[0].T; X=-un(V-D*(V*D).sum(1,keepdims=True)); Rh=np.stack([X,np.cross(D,X),D],-1)
+    def mix(a,b): return Rot.from_rotvec(Rot.from_matrix(b@a.transpose(0,2,1)).as_rotvec()*k[:,None]).as_matrix()@a
+    old=Rw[:,H].copy(); Rw[:,A]=mix(Rw[:,A],Ra); Rw[:,F]=mix(Rw[:,F],Rf); Rw[:,H]=mix(old,Rh)
+    for i,m in enumerate(names):
+        if m.startswith('RightHand') and i!=H: Rw[:,i]=Rw[:,H]
 def cut(r,nm):
     src,t0,t1,o=CUT[nm]; o=dict(o); hit={k:o.pop(k) for k in('hit','th') if k in o}; wr=o.pop('wr',28); air=o.pop('air',None)
     b=bake(r,src,t0,t1,**o)
     if air:
         t=t0+np.arange(len(b['h']))/60; y=np.where((t>air[0])&(t<air[1]),.5*9.81*(t-air[0])*(air[1]-t),0); y=G1(y,2); b['h'][:,1]-=y; print('  air peak',nm,y.max().round(2))
-    blade(r,b['R'],b['h'],hit,t0,wr); return b
+    blade(r,b['R'],b['h'],hit,t0,wr)
+    if nm in('Start','Launch','StopRun','StopSprint','Pivot'): carry(r.names,r.par,r.rest,b['R'])
+    return b
 def feat(r,Rw,h): # pose feature for matching: joint positions relative to hips + velocities
     P=r.fk(Rw,h)[:,[r.ni[n] for n in('LeftFoot','RightFoot','LeftHand','RightHand','Head','LeftLeg','RightLeg')]]-h[:,None]*[1,0,1]; V=np.gradient(P,axis=0)*60*.15; return np.concatenate([P,V],1).reshape(len(h),-1)
 def close(r,Rw,h,k0,k1): # distribute the seam error over the whole loop
@@ -65,7 +81,7 @@ def loop(r,nm):
     src,A,B,o=LOOP[nm]; b=bake(r,src,A[0],B[1],**o); f=feat(r,b['R'],b['h']); a=range(0,int((A[1]-A[0])*60)); e=range(int((B[0]-A[0])*60),len(f)); D=np.linalg.norm(f[a][:,None]-f[e][None],axis=2); i,j=np.unravel_index(D.argmin(),D.shape); k0,k1=a[i],e[j]
     R,H=close(r,b['R'],b['h'],k0,k1); w=(np.arange(len(H))/(len(H)-1)); H+=((H[0]-H[-1])*[1,0,1])*w[:,None]; H-=H.mean(0)*[1,0,1]
     blade(r,R,H,{},0,28); print('  loop',nm,'seam',D.min().round(3),'len',(k1-k0)/60); return dict(R=R,h=H,root=np.zeros_like(H),con=None)
-PICK={'Run':('cmu:127_08',True)}   # a driving run: 27 deg forward lean, full strides
+PICK={}
 def gait(r,nm):
     src,ang,ns=GAIT[nm]
     if nm in PICK: return gait1(r,nm,*PICK[nm],ang,ns)
@@ -94,7 +110,9 @@ def gait1(r,nm,src,mir,ang,ns,probe=False):
     p=14; a,b=max(0,k0-p),min(n,k1+p+1); Y=Rot.from_euler('y',np.radians(ang)-td).as_matrix(); R=Y@Rw[a:b]; H=h[a:b]@Y.T; H-=H[k0-a]*[1,0,1]
     Q=r.fk(R,H); g=np.minimum(ground(r,Q,'Left'),ground(r,Q,'Right')); H[:,1]-=np.percentile(g,12); lock(r,R,H,vmax=.8 if D/T<3 else 1.6,blend=5)
     k1-=a;k0-=a; R,H=close(r,R,H,k0,k1); m=len(H)-1; lin=(H[-1]-H[0])*(np.arange(m+1)/m)[:,None]; H=H-lin*[1,0,1]; H-=H[:-1].mean(0)*[1,0,1]
-    blade(r,R,H,{},0,48); return dict(R=R,h=H,root=np.zeros_like(H),con=None,stride=D/ns,cad=ns/T,ns=ns)
+    blade(r,R,H,{},0,48)
+    if nm=='Stride': carry(r.names,r.par,r.rest,R,loop=True)
+    return dict(R=R,h=H,root=np.zeros_like(H),con=None,stride=D/ns,cad=ns/T,ns=ns)
 def all_clips(r):
     o={}
     for n in LOOP: o[n]=loop(r,n)

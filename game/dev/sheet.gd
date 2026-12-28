@@ -10,7 +10,10 @@ func _ready():
 	for it in items:
 		var s=load("res://characters/%s.glb"%mdl).instantiate(); add_child(s); s.position=Vector3((i%cols)*2.2,-(i/cols)*2.4,0); s.rotation_degrees.y=yaw
 		var ap:AnimationPlayer=s.find_children("*","AnimationPlayer")[0]; var p=it.split(":"); var an=p[0]
-		for mi in s.find_children("*","MeshInstance3D"): mi.material_override=m
+		for mi in s.find_children("*","MeshInstance3D"):
+			mi.set_surface_override_material(0,m)
+			if mi.mesh.get_surface_count()>1:
+				var hm=StandardMaterial3D.new(); hm.albedo_texture=load("res://characters/%s_head_albedo.png"%mdl); mi.set_surface_override_material(1,hm)
 		if ap.has_animation(an): ap.play(an); ap.seek(float(p[1]),true); ap.pause()
 		else: print("missing ",an, ap.get_animation_list())
 		var sk:Skeleton3D=s.find_children("*","Skeleton3D")[0]

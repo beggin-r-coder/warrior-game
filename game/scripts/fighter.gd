@@ -6,7 +6,7 @@ class_name Fighter extends Node3D
 const UPPER := ["Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
 const ARMS := ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
 ## Captured gaits: (metres per stride, natural speed), printed by tools/pipeline/build.py for the prince.
-const GAIT := {"Walk": Vector2(1.448, 1.143), "Stride": Vector2(1.682, 1.668), "Run": Vector2(2.954, 4.544), "Back": Vector2(1.062, .867), "Side": Vector2(.79, 1.231)}
+const GAIT := {"Walk": Vector2(1.448, 1.143), "Stride": Vector2(1.682, 1.668), "Run": Vector2(3.329, 4.7), "Sprint": Vector2(4.241, 6.3), "Back": Vector2(1.062, .867), "Side": Vector2(.79, 1.231)}
 const FINGERS := ["Thumb", "Index", "Middle", "Ring", "Pinky"]
 const GRAVITY := 18.0
 
@@ -121,7 +121,7 @@ func _build_tree() -> void:
 	mix.call("idle", "idle_n", "idle_c", false)
 	var bs := AnimationNodeBlendSpace1D.new()
 	bs.min_space = 0.0; bs.max_space = 8.0; bs.sync = true
-	for p in ["Walk", "Stride", "Run"]:
+	for p in ["Walk", "Stride", "Run", "Sprint"]:
 		var x := AnimationNodeAnimation.new(); x.animation = p
 		bs.add_blend_point(x, GAIT[p].y)
 	t.add_node("fwd", bs)
@@ -377,9 +377,9 @@ func _animate(dt: float) -> void:
 	var back := 1.0 if _dir.y < 0.0 else 0.0
 	if s > 2.6 and back < .5: side *= 1.0 - smoothstep(2.6, 3.6, s)       # fast travel is a forward run
 	var fs: float                                            # forward stride for this speed
-	var g0: Vector2 = GAIT.Walk; var g1: Vector2 = GAIT.Stride; var g2: Vector2 = GAIT.Run
-	if s < g1.y: fs = lerpf(g0.x, g1.x, clampf((s - g0.y) / (g1.y - g0.y), 0, 1))
-	else: fs = lerpf(g1.x, g2.x, clampf((s - g1.y) / (g2.y - g1.y), 0, 1))
+	var ga := [GAIT.Walk, GAIT.Stride, GAIT.Run, GAIT.Sprint]
+	var gi := 0 if s < ga[1].y else (1 if s < ga[2].y else 2)
+	fs = lerpf(ga[gi].x, ga[gi + 1].x, clampf((s - ga[gi].y) / (ga[gi + 1].y - ga[gi].y), 0, 1))
 	var step_v := Vector2(GAIT.Side.x * side * signf(_dir.x), (fs if back < .5 else -GAIT.Back.x) * (1.0 - side))
 	fx.warp = clampf(angle_difference(atan2(step_v.x, step_v.y), ang), -1.2, 1.2) if act.is_empty() and sp > .3 else 0.0
 	fx.velocity = _body_v + push; fx.facing = yaw
@@ -423,7 +423,7 @@ func _animate(dt: float) -> void:
 	var acc := (vel - _pv) / maxf(dt, .001); _pv = vel
 	accel_s = accel_s.lerp(acc.rotated(Vector3.UP, -yaw).limit_length(22), 1.0 - exp(-6.0 * dt))
 	var fr := 1.0 if act.is_empty() else 0.0
-	fx.lean = fx.lean.lerp(Vector2(accel_s.z * .008 + smoothstep(4.4, 5.8, s) * .035, -accel_s.x * .011) * fr, 1.0 - exp(-8.0 * dt))
+	fx.lean = fx.lean.lerp(Vector2(accel_s.z * .008 + smoothstep(4.8, 6.3, s) * .03, -accel_s.x * .011) * fr, 1.0 - exp(-8.0 * dt))
 	tree.advance(dt)
 	# footsteps from the phase locked cycle
 	if act.is_empty() and grounded and s > .6:

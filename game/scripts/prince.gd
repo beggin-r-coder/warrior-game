@@ -111,10 +111,10 @@ func think(dt: float) -> void:
 	var goal := 0.0
 	if lock: goal = lerpf(.9, 1.75, clampf((m - .15) / .45, 0, 1)) * (.85 if guarding else 1.0) if m > .1 else 0.0
 	elif guarding: goal = 1.5 * m
-	elif m > .1: goal = lerpf(1.1, 4.4, clampf((m - .15) / .65, 0, 1))
+	elif m > .1: goal = lerpf(1.1, 4.8, clampf((m - .15) / .65, 0, 1))
 	run_t = run_t + dt if m > .9 and not guarding else run_t - dt * 4.0
 	run_t = clampf(run_t, 0.0, 3.0)
-	if run_t > .9: goal = 5.9
+	if run_t > .9: goal = 6.4
 	var cur := vel.length()
 	var dir := w / m if m > .05 else (vel / cur if cur > .1 else Vector3.ZERO)
 	if not lock and not guarding and cur > 3.4:
